@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Installs ModelDesigner skills (model-designer + threejs-3d-gamedev) and MCP server into a target game project or globally for Claude Code & Antigravity.
+    Installs Vishwakarma skills (vishwakarma + threejs-3d-gamedev) and MCP server into a target game project or globally for Claude Code & Antigravity.
 .PARAMETER TargetProject
     Optional path to a game workspace (syncs .agent/skills/*, .claude/skills/*, and .mcp.json).
 .PARAMETER Global
@@ -18,6 +18,11 @@ $pythonExe = Join-Path $repoRoot "backend\.venv\Scripts\python.exe"
 
 function Sync-AllSkillsTo([string]$DestSkillsRoot) {
     New-Item -ItemType Directory -Force -Path $DestSkillsRoot | Out-Null
+    $legacyDir = Join-Path $DestSkillsRoot "model-designer"
+    if (Test-Path -LiteralPath $legacyDir) {
+        Remove-Item -LiteralPath $legacyDir -Recurse -Force
+        Write-Output "Removed legacy skill 'model-designer' -> $legacyDir"
+    }
     foreach ($skillDir in Get-ChildItem -LiteralPath $skillsRoot -Directory) {
         $targetDir = Join-Path $DestSkillsRoot $skillDir.Name
         if (Test-Path -LiteralPath $targetDir) {
@@ -40,16 +45,18 @@ function Merge-McpConfigFile([string]$ConfigPath) {
             $existingServers = @{}
             if ($null -ne $parsed.mcpServers) {
                 foreach ($prop in $parsed.mcpServers.PSObject.Properties) {
-                    $existingServers[$prop.Name] = $prop.Value
+                    if ($prop.Name -ne "model-designer") {
+                        $existingServers[$prop.Name] = $prop.Value
+                    }
                 }
             }
             $rootObj["mcpServers"] = $existingServers
         }
     }
 
-    $rootObj["mcpServers"]["model-designer"] = @{
+    $rootObj["mcpServers"]["vishwakarma"] = @{
         command = $pythonExe
-        args    = @("-m", "model_designer.interfaces.mcp_server")
+        args    = @("-m", "vishwakarma.interfaces.mcp_server")
         env     = @{
             PYTHONNOUSERSITE = "1"
             PYTHONUTF8       = "1"
@@ -69,9 +76,10 @@ if ($TargetProject) {
 }
 
 if ($Global) {
-    # 1. Antigravity global skills & MCP config (~/.gemini/config/)
+    # 1. Antigravity global skills & MCP configs (~/.gemini/config/ & ~/.gemini/antigravity/)
     Sync-AllSkillsTo (Join-Path $env:USERPROFILE ".gemini\config\skills")
     Merge-McpConfigFile (Join-Path $env:USERPROFILE ".gemini\config\mcp_config.json")
+    Merge-McpConfigFile (Join-Path $env:USERPROFILE ".gemini\antigravity\mcp_config.json")
 
     # 2. Claude Code global skills (~/.claude/skills/)
     Sync-AllSkillsTo (Join-Path $env:USERPROFILE ".claude\skills")
@@ -82,9 +90,10 @@ if ($Global) {
         $prevErr = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'
         & $claudeCmd.Source mcp remove --scope user model-designer *> $null
+        & $claudeCmd.Source mcp remove --scope user vishwakarma *> $null
         $ErrorActionPreference = $prevErr
-        & $claudeCmd.Source mcp add --scope user model-designer -e PYTHONNOUSERSITE=1 -e PYTHONUTF8=1 -- $pythonExe -m model_designer.interfaces.mcp_server
-        Write-Output "Registered user-scoped MCP server in Claude Code."
+        & $claudeCmd.Source mcp add --scope user vishwakarma -e PYTHONNOUSERSITE=1 -e PYTHONUTF8=1 -- $pythonExe -m vishwakarma.interfaces.mcp_server
+        Write-Output "Registered user-scoped MCP server 'vishwakarma' in Claude Code."
     } else {
         Write-Warning "Claude CLI not found on PATH; skipped 'claude mcp add --scope user'."
     }

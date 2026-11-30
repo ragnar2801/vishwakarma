@@ -1,4 +1,4 @@
-# ModelDesigner
+# Vishwakarma
 
 Universal **100% local Image-to-3D & Animation game asset pipeline** tuned for an **NVIDIA RTX 2070 Super (8 GB VRAM) + 16 GB RAM + Headless Blender 5.2**, built for agentic workflows across **Claude Code (Opus)** and **Antigravity (Carbon)** targeting **Three.js** and **Unity**.
 
@@ -7,7 +7,7 @@ Universal **100% local Image-to-3D & Animation game asset pipeline** tuned for a
 ## Architecture & Separation of Concerns
 
 ```text
-ModelDesigner/
+vishwakarma/
 ├── backend/                          # Self-contained local GPU engine (gitignored binaries/weights)
 │   ├── .python/                      # Portable CPython 3.12.13
 │   ├── .venv/                        # Standalone PyTorch 2.8+cu128, sm_75 CUDA rasterizer, trimesh, pymeshlab, pygltflib
@@ -16,7 +16,7 @@ ModelDesigner/
 │   ├── assets/animations/quaternius/ # 46-clip CC0 Quaternius Universal Animation Library (.gltf/.bin)
 │   └── ComfyUI/                      # Headless ComfyUI + Hunyuan3D 2.0 (FP16) + Hunyuan3D Paint 2.0
 │
-├── model_designer/                   # Modular Python package (strict SRP & layered architecture)
+├── vishwakarma/                      # Modular Python package (strict SRP & layered architecture)
 │   ├── config.py                     # Immutable path, Blender discovery, & server configuration
 │   ├── models.py                     # Pure domain contracts, presets, & sidecar schemas (v1.1)
 │   ├── exceptions.py                 # Typed domain/infrastructure exceptions
@@ -45,9 +45,9 @@ ModelDesigner/
 │       └── mcp_server.py             # Stdio JSON-RPC 2.0 MCP server (8 tools, stdout-isolated)
 │
 ├── skills/                           # Portable Agent Skills synced to .claude/skills & .agent/skills
-│   ├── model-designer/SKILL.md       # End-to-end 2D concept -> 3D GLB -> Rigging & Animation workflow
+│   ├── vishwakarma/SKILL.md          # End-to-end 2D concept -> 3D GLB -> Rigging & Animation workflow
 │   └── threejs-3d-gamedev/           # Three.js game workflow + SkeletonUtils/AnimationMixer reference patterns
-├── model-designer.cmd                # Zero-setup CLI wrapper
+├── vishwakarma.cmd                   # Zero-setup CLI wrapper
 ├── mcp-server.cmd                    # Zero-setup MCP stdio wrapper
 ├── .mcp.json.example                 # Ready-to-use MCP server definition
 └── install-integrations.ps1          # One-command installer for any Three.js / Unity project or global config
@@ -59,7 +59,7 @@ ModelDesigner/
 
 ### 1. Generate a Game-Ready 3D Asset from a 2D Image
 ```powershell
-.\model-designer.cmd generate `
+.\vishwakarma.cmd generate `
   --image backend\samples\scifi_gun.jpg `
   --name scifi_gun `
   --out output `
@@ -76,7 +76,7 @@ Outputs inside `output\`:
 
 ### 2. Re-Orient, Rescale, or Adjust PBR Without Regenerating (`<3s`)
 ```powershell
-.\model-designer.cmd postprocess `
+.\vishwakarma.cmd postprocess `
   --glb output\scifi_gun.glb `
   --out output `
   --name scifi_gun `
@@ -90,10 +90,10 @@ Outputs inside `output\`:
 ### 3. Rig & Animate a Humanoid Character (`~7s`, `<1 GB` VRAM, 46 CC0 Clips)
 ```powershell
 # View all 46 CC0 humanoid clips, 9 genre presets, and standard attachment sockets
-.\model-designer.cmd clips
+.\vishwakarma.cmd clips
 
 # Auto-rig via Make-It-Animatable + retarget an Action-RPG clip bundle
-.\model-designer.cmd animate `
+.\vishwakarma.cmd animate `
   --glb output\explorer_hero.glb `
   --mode humanoid `
   --clip-preset action_rpg `
@@ -105,10 +105,10 @@ Emits animated `explorer_hero.glb`, frame-progression QA sheet `explorer_hero.an
 ### 4. Rig & Animate Any Non-Humanoid Creature, Vehicle, or Hinged Prop (`~2s`, `0 MB` VRAM)
 ```powershell
 # Step A: Render calibrated 3-view orthographic meter blueprint + mesh slice/foot telemetry
-.\model-designer.cmd blueprint --glb output\adventure_fox.glb --out output
+.\vishwakarma.cmd blueprint --glb output\adventure_fox.glb --out output
 
 # Step B: Compile declarative JSON rig & keyframe/wave animation spec
-.\model-designer.cmd animate `
+.\vishwakarma.cmd animate `
   --glb output\adventure_fox.glb `
   --mode custom_dsl `
   --spec path\to\fox_dsl.json `
@@ -118,15 +118,15 @@ Emits animated `explorer_hero.glb`, frame-progression QA sheet `explorer_hero.an
 
 ### 5. Inspect Any Static or Animated `.glb`
 ```powershell
-.\model-designer.cmd inspect --glb path\to\external_model.glb
+.\vishwakarma.cmd inspect --glb path\to\external_model.glb
 ```
 
 ### 6. Manage the Headless GPU Server
 ```powershell
-.\model-designer.cmd server status
-.\model-designer.cmd server start
-.\model-designer.cmd server free
-.\model-designer.cmd server stop
+.\vishwakarma.cmd server status
+.\vishwakarma.cmd server start
+.\vishwakarma.cmd server free
+.\vishwakarma.cmd server stop
 ```
 
 ---
@@ -134,11 +134,11 @@ Emits animated `explorer_hero.glb`, frame-progression QA sheet `explorer_hero.an
 ## Using Universally in Claude Code & Antigravity
 
 ### Option A: Per-Project Setup (Recommended)
-Run from `ModelDesigner`:
+Run from `vishwakarma`:
 ```powershell
 .\install-integrations.ps1 -TargetProject C:\path\to\your-threejs-game
 ```
-Installs both `model-designer` and `threejs-3d-gamedev` into `.agent/skills/` and `.claude/skills/`, plus `.mcp.json`.
+Installs both `vishwakarma` and `threejs-3d-gamedev` into `.agent/skills/` and `.claude/skills/`, plus `.mcp.json`.
 
 ### Option B: Global Setup (All Workspaces)
 Run once to register global skills and the global MCP server for both Claude Code and Antigravity:

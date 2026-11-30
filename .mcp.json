@@ -1,15 +1,15 @@
 {
-    "mcpServers":  {
-                       "model-designer":  {
-                                              "args":  [
-                                                           "-m",
-                                                           "model_designer.interfaces.mcp_server"
-                                                       ],
-                                              "env":  {
-                                                          "PYTHONUTF8":  "1",
-                                                          "PYTHONNOUSERSITE":  "1"
-                                                      },
-                                              "command":  "C:\\Users\\ragnar\\Downloads\\Projects\\GameDesign\\ModelDesigner\\backend\\.venv\\Scripts\\python.exe"
-                                          }
-                   }
+  "mcpServers": {
+    "vishwakarma": {
+      "command": "C:\\Users\\ragnar\\Downloads\\Projects\\GameDesign\\vishwakarma\\backend\\.venv\\Scripts\\python.exe",
+      "args": [
+        "-m",
+        "vishwakarma.interfaces.mcp_server"
+      ],
+      "env": {
+        "PYTHONNOUSERSITE": "1",
+        "PYTHONUTF8": "1"
+      }
+    }
+  }
 }

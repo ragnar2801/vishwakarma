@@ -1,12 +1,12 @@
 # Three.js glTF & Skeletal Animation Integration Patterns
 
-Copy-ready Three.js patterns for loading, cloning, animating, equipping, and colliding `model-designer` `.glb` + `.meta.json` v1.1 asset bundles.
+Copy-ready Three.js patterns for loading, cloning, animating, equipping, and colliding `vishwakarma` `.glb` + `.meta.json` v1.1 asset bundles.
 
 ---
 
 ## 1. Scene Renderer & Lighting Setup (Matches Normalized `metallic=0.0` GLBs)
 
-`model-designer` normalizes PBR materials (`metallicFactor: 0.0`, `roughnessFactor: 0.8` by default) so models render cleanly under standard Three.js directional + hemisphere lighting without requiring an HDRI environment map.
+`vishwakarma` normalizes PBR materials (`metallicFactor: 0.0`, `roughnessFactor: 0.8` by default) so models render cleanly under standard Three.js directional + hemisphere lighting without requiring an HDRI environment map.
 
 ```javascript
 import * as THREE from 'three';

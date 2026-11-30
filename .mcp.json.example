@@ -1,10 +1,10 @@
 {
   "mcpServers": {
-    "model-designer": {
-      "command": "c:\\Users\\ragnar\\Downloads\\Projects\\GameDesign\\ModelDesigner\\backend\\.venv\\Scripts\\python.exe",
+    "vishwakarma": {
+      "command": "C:\\Users\\ragnar\\Downloads\\Projects\\GameDesign\\vishwakarma\\backend\\.venv\\Scripts\\python.exe",
       "args": [
         "-m",
-        "model_designer.interfaces.mcp_server"
+        "vishwakarma.interfaces.mcp_server"
       ],
       "env": {
         "PYTHONNOUSERSITE": "1",

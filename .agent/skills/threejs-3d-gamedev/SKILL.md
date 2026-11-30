@@ -1,13 +1,13 @@
 ---
 name: threejs-3d-gamedev
-description: Build Three.js 3D games and interactive scenes using real generated and animated .glb models (via the model-designer pipeline) instead of procedural BoxGeometry/CylinderGeometry primitives. Activate whenever designing, prototyping, or expanding any Three.js 3D game, character, creature, enemy, vehicle, weapon, collectible, or environment prop.
+description: Build Three.js 3D games and interactive scenes using real generated and animated .glb models (via the vishwakarma pipeline) instead of procedural BoxGeometry/CylinderGeometry primitives. Activate whenever designing, prototyping, or expanding any Three.js 3D game, character, creature, enemy, vehicle, weapon, collectible, or environment prop.
 ---
 
 # Three.js Agentic 3D Game & Animation Workflow
 
-When building or extending a Three.js game across any genre (third-person RPG, platformer, shooter, action-adventure, brawler, vehicle game, stealth, cozy sim, or RTS), **do not sculpt actors, creatures, vehicles, weapons, or props out of `THREE.BoxGeometry`, `CylinderGeometry`, `ConeGeometry`, or `SphereGeometry` primitives.** Instead, generate textured—and when appropriate, **skeletally rigged & animated**—`.glb` assets locally through the `model-designer` MCP server (or CLI) and wire them cleanly using their `.meta.json` v1.1 manifests and `.preview.png` / `.anim.png` contact sheets.
+When building or extending a Three.js game across any genre (third-person RPG, platformer, shooter, action-adventure, brawler, vehicle game, stealth, cozy sim, or RTS), **do not sculpt actors, creatures, vehicles, weapons, or props out of `THREE.BoxGeometry`, `CylinderGeometry`, `ConeGeometry`, or `SphereGeometry` primitives.** Instead, generate textured—and when appropriate, **skeletally rigged & animated**—`.glb` assets locally through the `vishwakarma` MCP server (or CLI) and wire them cleanly using their `.meta.json` v1.1 manifests and `.preview.png` / `.anim.png` contact sheets.
 
-Read the `model-designer` skill for full MCP/CLI parameter details, and read [threejs-gltf-patterns.md](./references/threejs-gltf-patterns.md) for copy-ready Three.js `SkeletonUtils` cloning, `CharacterAnimator` (`THREE.AnimationMixer` + zero foot-sliding stride sync), bone socket weapon attachment, lighting, and collider code.
+Read the `vishwakarma` skill for full MCP/CLI parameter details, and read [threejs-gltf-patterns.md](./references/threejs-gltf-patterns.md) for copy-ready Three.js `SkeletonUtils` cloning, `CharacterAnimator` (`THREE.AnimationMixer` + zero foot-sliding stride sync), bone socket weapon attachment, lighting, and collider code.
 
 ---
 
