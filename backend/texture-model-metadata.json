@@ -1,0 +1,92 @@
+{
+  "repository": "tencent/Hunyuan3D-2",
+  "revision": "9cd649ba6913f7a852e3286bad86bfa9a2d83dcf",
+  "files": [
+    {
+      "rfilename": "hunyuan3d-paint-v2-0/feature_extractor/preprocessor_config.json",
+      "blobId": "5294955ff7801083f720b34b55d0f1f51313c5c5",
+      "size": 342
+    },
+    {
+      "rfilename": "hunyuan3d-paint-v2-0/model_index.json",
+      "blobId": "305f80397ec06965b84fa1b6c12682a84b8f873d",
+      "size": 538
+    },
+    {
+      "rfilename": "hunyuan3d-paint-v2-0/scheduler/scheduler_config.json",
+      "blobId": "e2cca4b978fc3b95f8431fec292c2c289d8e1515",
+      "size": 387
+    },
+    {
+      "rfilename": "hunyuan3d-paint-v2-0/text_encoder/config.json",
+      "blobId": "f9ac7c0b3b341525cd1b65e1a715128fee97b25c",
+      "size": 613
+    },
+    {
+      "rfilename": "hunyuan3d-paint-v2-0/text_encoder/pytorch_model.bin",
+      "blobId": "b8ec9957efbd821b9520ea61a4e7407cd7e87bb2",
+      "size": 1361671895,
+      "lfs": {
+        "sha256": "c3e254d7b61353497ea0be2c4013df4ea8f739ee88cffa0ba58cd085459ed565",
+        "size": 1361671895,
+        "pointerSize": 135
+      }
+    },
+    {
+      "rfilename": "hunyuan3d-paint-v2-0/tokenizer/merges.txt",
+      "blobId": "76e821f1b6f0a9709293c3b6b51ed90980b3166b",
+      "size": 524619
+    },
+    {
+      "rfilename": "hunyuan3d-paint-v2-0/tokenizer/special_tokens_map.json",
+      "blobId": "ae0c5be6f35217e51c4c000fd325d8de0294e99c",
+      "size": 460
+    },
+    {
+      "rfilename": "hunyuan3d-paint-v2-0/tokenizer/tokenizer_config.json",
+      "blobId": "65d055d1103982d6ba7cf1c5c876a9413077daf5",
+      "size": 807
+    },
+    {
+      "rfilename": "hunyuan3d-paint-v2-0/tokenizer/vocab.json",
+      "blobId": "469be27c5c010538f845f518c4f5e8574c78f7c8",
+      "size": 1059962
+    },
+    {
+      "rfilename": "hunyuan3d-paint-v2-0/unet/config.json",
+      "blobId": "0fa07f924dabbf7517dc62af845cd31573bc09e3",
+      "size": 911
+    },
+    {
+      "rfilename": "hunyuan3d-paint-v2-0/unet/diffusion_pytorch_model.safetensors",
+      "blobId": "f8518537a11fc269e4de107d6e8867172c6a1e53",
+      "size": 3662636472,
+      "lfs": {
+        "sha256": "1c5ce434ba976b30bbb51a080917ecd39f8d8761691887b5df3be765ef4bd9e9",
+        "size": 3662636472,
+        "pointerSize": 135
+      }
+    },
+    {
+      "rfilename": "hunyuan3d-paint-v2-0/unet/modules.py",
+      "blobId": "d10df9be332265887c69d94bf69bd8cb90eddba7",
+      "size": 18900
+    },
+    {
+      "rfilename": "hunyuan3d-paint-v2-0/vae/config.json",
+      "blobId": "9421ac5a7caf02657fa559cffe7c73a47572cd64",
+      "size": 553
+    },
+    {
+      "rfilename": "hunyuan3d-paint-v2-0/vae/diffusion_pytorch_model.safetensors",
+      "blobId": "ae434491d7c8df5df83d9128bb79b549a730a52b",
+      "size": 167335310,
+      "lfs": {
+        "sha256": "abcec86e499e1ce9f05d1630725d386dc533b61fe0947ab034f07f89042e7a61",
+        "size": 167335310,
+        "pointerSize": 134
+      }
+    }
+  ],
+  "verified": true
+}

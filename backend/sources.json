@@ -1,0 +1,47 @@
+{
+  "ComfyUI": {
+    "version": "0.41.0",
+    "source": "https://github.com/Comfy-Org/ComfyUI",
+    "archive_sha256": "cbe2e5c5ca900be4e1deadf3077f1518e605ee770970fdfd68ad5a186dfa95f6"
+  },
+  "Hunyuan3DWrapper": {
+    "source": "https://github.com/kijai/ComfyUI-Hunyuan3DWrapper",
+    "archive_sha256": "fcbfd01c389ba724f9845e3cd76d889739ef6abd55cda2d0b8d8be191e9af3c5"
+  },
+  "model": {
+    "revision": "b90d409d53a8350e43417003071b610637c250a5",
+    "file": {
+      "rfilename": "hunyuan3d-dit-v2-0-fp16.safetensors",
+      "blobId": "403cde22aad3cd1178f27fa19d4c43522c8d926f",
+      "size": 4928151594,
+      "lfs": {
+        "sha256": "ccda5cb4327111112a0aacd2b6798a7a6735e0ceece3b402b44999dada79595e",
+        "size": 4928151594,
+        "pointerSize": 135
+      }
+    }
+  },
+  "retrieved": "2026-10-17",
+  "Hunyuan3DPaint": {
+    "repository": "https://huggingface.co/tencent/Hunyuan3D-2",
+    "revision": "9cd649ba6913f7a852e3286bad86bfa9a2d83dcf",
+    "manifest": "texture-model-metadata.json",
+    "verified": true
+  },
+  "rasterizer_build": {
+    "version": "0.1.0+torch280.cuda128.sm75",
+    "wheel": "ComfyUI\\custom_nodes\\ComfyUI-Hunyuan3DWrapper\\wheels\\custom_rasterizer-0.1.0+torch280.cuda128.sm75-cp312-cp312-win_amd64.whl",
+    "sha256": "b1aa994034a0d9efcc9ca6bdbd1a07338bb4c9f7dc730192b6fd41eac2e8e904",
+    "cuda_architecture": "sm_75",
+    "cuda_check_passed": true,
+    "nondefault_stream_check_passed": true,
+    "rendered_pixels": 1250,
+    "source": "ComfyUI/custom_nodes/ComfyUI-Hunyuan3DWrapper/hy3dgen/texgen/custom_rasterizer",
+    "build_script": "scripts/build_rasterizer.ps1",
+    "changes": [
+      "Target CUDA sm_75",
+      "Use CUDAStream header instead of CUDAContext",
+      "Launch both rendering kernels on the current CUDA stream"
+    ]
+  }
+}

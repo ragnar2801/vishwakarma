@@ -1,0 +1,116 @@
+{
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "hunyuan-demo.png"
+    }
+  },
+  "2": {
+    "class_type": "PrepareHunyuanImage",
+    "inputs": {
+      "image": [
+        "1",
+        0
+      ],
+      "mask": [
+        "1",
+        1
+      ],
+      "remove_background": true
+    }
+  },
+  "3": {
+    "class_type": "Hy3DModelLoader",
+    "inputs": {
+      "model": "hunyuan3d-dit-v2-0-fp16.safetensors",
+      "attention_mode": "sdpa",
+      "cublas_ops": false
+    }
+  },
+  "4": {
+    "class_type": "Hy3DGenerateMesh",
+    "inputs": {
+      "pipeline": [
+        "3",
+        0
+      ],
+      "image": [
+        "2",
+        0
+      ],
+      "mask": [
+        "2",
+        1
+      ],
+      "guidance_scale": 5.5,
+      "steps": 30,
+      "seed": 123,
+      "scheduler": "FlowMatchEulerDiscreteScheduler",
+      "force_offload": false
+    }
+  },
+  "5": {
+    "class_type": "Hy3DVAEDecode",
+    "inputs": {
+      "vae": [
+        "3",
+        1
+      ],
+      "latents": [
+        "4",
+        0
+      ],
+      "box_v": 1.01,
+      "octree_resolution": 384,
+      "num_chunks": 2000,
+      "mc_level": 0,
+      "mc_algo": "mc",
+      "enable_flash_vdm": true,
+      "force_offload": true
+    }
+  },
+  "6": {
+    "class_type": "Hy3DPostprocessMesh",
+    "inputs": {
+      "trimesh": [
+        "5",
+        0
+      ],
+      "remove_floaters": true,
+      "remove_degenerate_faces": true,
+      "reduce_faces": true,
+      "max_facenum": 150000,
+      "smooth_normals": false
+    }
+  },
+  "7": {
+    "class_type": "Hy3DExportMesh",
+    "inputs": {
+      "trimesh": [
+        "6",
+        0
+      ],
+      "filename_prefix": "3D/Hunyuan_HighDetail",
+      "file_format": "glb",
+      "save_file": true
+    }
+  },
+  "8": {
+    "class_type": "PreviewImage",
+    "inputs": {
+      "images": [
+        "2",
+        0
+      ]
+    }
+  },
+  "9": {
+    "class_type": "Preview3D",
+    "inputs": {
+      "model_file": [
+        "7",
+        0
+      ]
+    }
+  }
+}

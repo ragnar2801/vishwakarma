@@ -1,0 +1,97 @@
+<#
+.SYNOPSIS
+    Installs ModelDesigner skills (model-designer + threejs-3d-gamedev) and MCP server into a target game project or globally for Claude Code & Antigravity.
+.PARAMETER TargetProject
+    Optional path to a game workspace (syncs .agent/skills/*, .claude/skills/*, and .mcp.json).
+.PARAMETER Global
+    Switch to install all skills and the MCP server globally for both Claude Code and Antigravity.
+#>
+param(
+    [string]$TargetProject = "",
+    [switch]$Global
+)
+
+$ErrorActionPreference = 'Stop'
+$repoRoot = $PSScriptRoot
+$skillsRoot = Join-Path $repoRoot "skills"
+$pythonExe = Join-Path $repoRoot "backend\.venv\Scripts\python.exe"
+
+function Sync-AllSkillsTo([string]$DestSkillsRoot) {
+    New-Item -ItemType Directory -Force -Path $DestSkillsRoot | Out-Null
+    foreach ($skillDir in Get-ChildItem -LiteralPath $skillsRoot -Directory) {
+        $targetDir = Join-Path $DestSkillsRoot $skillDir.Name
+        if (Test-Path -LiteralPath $targetDir) {
+            Remove-Item -LiteralPath $targetDir -Recurse -Force
+        }
+        Copy-Item -LiteralPath $skillDir.FullName -Destination $targetDir -Recurse -Force
+        Write-Output "Installed skill '$($skillDir.Name)' -> $targetDir"
+    }
+}
+
+function Merge-McpConfigFile([string]$ConfigPath) {
+    $parent = Split-Path -Parent $ConfigPath
+    New-Item -ItemType Directory -Force -Path $parent | Out-Null
+
+    $rootObj = @{ mcpServers = @{} }
+    if (Test-Path -LiteralPath $ConfigPath) {
+        $raw = (Get-Content -LiteralPath $ConfigPath -Raw -ErrorAction SilentlyContinue)
+        if ($raw -and $raw.Trim().Length -gt 0) {
+            $parsed = $raw | ConvertFrom-Json
+            $existingServers = @{}
+            if ($null -ne $parsed.mcpServers) {
+                foreach ($prop in $parsed.mcpServers.PSObject.Properties) {
+                    $existingServers[$prop.Name] = $prop.Value
+                }
+            }
+            $rootObj["mcpServers"] = $existingServers
+        }
+    }
+
+    $rootObj["mcpServers"]["model-designer"] = @{
+        command = $pythonExe
+        args    = @("-m", "model_designer.interfaces.mcp_server")
+        env     = @{
+            PYTHONNOUSERSITE = "1"
+            PYTHONUTF8       = "1"
+        }
+    }
+
+    $jsonText = $rootObj | ConvertTo-Json -Depth 8
+    [System.IO.File]::WriteAllText($ConfigPath, $jsonText + [Environment]::NewLine, [System.Text.UTF8Encoding]::new($false))
+    Write-Output "Updated MCP server config -> $ConfigPath"
+}
+
+if ($TargetProject) {
+    $resolvedTarget = (Resolve-Path -LiteralPath $TargetProject).Path
+    Sync-AllSkillsTo (Join-Path $resolvedTarget ".agent\skills")
+    Sync-AllSkillsTo (Join-Path $resolvedTarget ".claude\skills")
+    Merge-McpConfigFile (Join-Path $resolvedTarget ".mcp.json")
+}
+
+if ($Global) {
+    # 1. Antigravity global skills & MCP config (~/.gemini/config/)
+    Sync-AllSkillsTo (Join-Path $env:USERPROFILE ".gemini\config\skills")
+    Merge-McpConfigFile (Join-Path $env:USERPROFILE ".gemini\config\mcp_config.json")
+
+    # 2. Claude Code global skills (~/.claude/skills/)
+    Sync-AllSkillsTo (Join-Path $env:USERPROFILE ".claude\skills")
+
+    # 3. Claude Code user-scoped MCP server via official CLI
+    $claudeCmd = Get-Command claude -ErrorAction SilentlyContinue
+    if ($claudeCmd) {
+        $prevErr = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        & $claudeCmd.Source mcp remove --scope user model-designer *> $null
+        $ErrorActionPreference = $prevErr
+        & $claudeCmd.Source mcp add --scope user model-designer -e PYTHONNOUSERSITE=1 -e PYTHONUTF8=1 -- $pythonExe -m model_designer.interfaces.mcp_server
+        Write-Output "Registered user-scoped MCP server in Claude Code."
+    } else {
+        Write-Warning "Claude CLI not found on PATH; skipped 'claude mcp add --scope user'."
+    }
+}
+
+if (-not $TargetProject -and -not $Global) {
+    Write-Output "Usage:"
+    Write-Output "  .\install-integrations.ps1 -Global"
+    Write-Output "  .\install-integrations.ps1 -TargetProject C:\path\to\my-threejs-game"
+}

@@ -1,0 +1,4 @@
+-r ComfyUI/requirements.txt
+-r ComfyUI/custom_nodes/ComfyUI-Hunyuan3DWrapper/requirements.txt
+rembg[cpu]
+./ComfyUI/custom_nodes/ComfyUI-Hunyuan3DWrapper/wheels/custom_rasterizer-0.1.0+torch280.cuda128.sm75-cp312-cp312-win_amd64.whl

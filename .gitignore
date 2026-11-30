@@ -1,0 +1,25 @@
+# Backend runtime binaries, weights, caches, and logs (local GPU installation)
+backend/.python/
+backend/.venv/
+backend/.cache/
+backend/.uv-cache/
+backend/.build-tools/
+backend/ComfyUI/
+backend/models/
+backend/assets/
+backend/logs/
+backend/samples/
+backend/verification/
+
+# Generated outputs & async job state
+output/
+jobs/
+
+# Python bytecode & packaging artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.env

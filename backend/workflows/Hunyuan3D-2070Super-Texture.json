@@ -1,0 +1,756 @@
+{
+  "last_node_id": 14,
+  "last_link_id": 17,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LoadImage",
+      "pos": [
+        0,
+        0
+      ],
+      "size": [
+        320,
+        330
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            1
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": [
+            2
+          ],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "hunyuan-demo.png",
+        "image"
+      ]
+    },
+    {
+      "id": 2,
+      "type": "PrepareHunyuanImage",
+      "pos": [
+        0,
+        410
+      ],
+      "size": [
+        320,
+        120
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 1
+        },
+        {
+          "name": "mask",
+          "type": "MASK",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            6
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "foreground_mask",
+          "type": "MASK",
+          "links": [],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "PrepareHunyuanImage"
+      },
+      "widgets_values": [
+        true
+      ]
+    },
+    {
+      "id": 3,
+      "type": "Hy3DUploadMesh",
+      "pos": [
+        370,
+        0
+      ],
+      "size": [
+        370,
+        130
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "trimesh",
+          "type": "TRIMESH",
+          "links": [
+            3
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Hy3DUploadMesh"
+      },
+      "widgets_values": [
+        "hunyuan-demo-mesh.glb"
+      ],
+      "title": "Upload 3D Model"
+    },
+    {
+      "id": 4,
+      "type": "Hy3DMeshUVWrap",
+      "pos": [
+        370,
+        180
+      ],
+      "size": [
+        320,
+        80
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "trimesh",
+          "type": "TRIMESH",
+          "link": 3
+        }
+      ],
+      "outputs": [
+        {
+          "name": "trimesh",
+          "type": "TRIMESH",
+          "links": [
+            4
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Hy3DMeshUVWrap"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 5,
+      "type": "Hy3DRenderMultiView",
+      "pos": [
+        370,
+        330
+      ],
+      "size": [
+        320,
+        170
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "trimesh",
+          "type": "TRIMESH",
+          "link": 4
+        },
+        {
+          "name": "camera_config",
+          "type": "HY3DCAMERA",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "normal_maps",
+          "type": "IMAGE",
+          "links": [
+            7
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "position_maps",
+          "type": "IMAGE",
+          "links": [
+            8
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "renderer",
+          "type": "MESHRENDER",
+          "links": [
+            10
+          ],
+          "slot_index": 2
+        },
+        {
+          "name": "masks",
+          "type": "MASK",
+          "links": [],
+          "slot_index": 3
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Hy3DRenderMultiView"
+      },
+      "widgets_values": [
+        512,
+        1024,
+        "world"
+      ]
+    },
+    {
+      "id": 6,
+      "type": "LocalHy3DPaintModel",
+      "pos": [
+        790,
+        0
+      ],
+      "size": [
+        340,
+        120
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "pipeline",
+          "type": "HY3DDIFFUSERSPIPE",
+          "links": [
+            5
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LocalHy3DPaintModel"
+      },
+      "widgets_values": [
+        "hunyuan3d-paint-v2-0",
+        false
+      ]
+    },
+    {
+      "id": 7,
+      "type": "Hy3DSampleMultiView",
+      "pos": [
+        790,
+        200
+      ],
+      "size": [
+        340,
+        270
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "pipeline",
+          "type": "HY3DDIFFUSERSPIPE",
+          "link": 5
+        },
+        {
+          "name": "ref_image",
+          "type": "IMAGE",
+          "link": 6
+        },
+        {
+          "name": "normal_maps",
+          "type": "IMAGE",
+          "link": 7
+        },
+        {
+          "name": "position_maps",
+          "type": "IMAGE",
+          "link": 8
+        },
+        {
+          "name": "camera_config",
+          "type": "HY3DCAMERA",
+          "link": null
+        },
+        {
+          "name": "scheduler",
+          "type": "NOISESCHEDULER",
+          "link": null
+        },
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            9
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Hy3DSampleMultiView"
+      },
+      "widgets_values": [
+        512,
+        30,
+        123,
+        "fixed",
+        1.0
+      ]
+    },
+    {
+      "id": 8,
+      "type": "Hy3DBakeFromMultiview",
+      "pos": [
+        1180,
+        0
+      ],
+      "size": [
+        320,
+        130
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 9
+        },
+        {
+          "name": "renderer",
+          "type": "MESHRENDER",
+          "link": 10
+        },
+        {
+          "name": "camera_config",
+          "type": "HY3DCAMERA",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "texture",
+          "type": "IMAGE",
+          "links": [
+            11
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "mask",
+          "type": "MASK",
+          "links": [
+            12
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "renderer",
+          "type": "MESHRENDER",
+          "links": [
+            14
+          ],
+          "slot_index": 2
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Hy3DBakeFromMultiview"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 9,
+      "type": "CV2InpaintTexture",
+      "pos": [
+        1180,
+        220
+      ],
+      "size": [
+        320,
+        150
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "texture",
+          "type": "IMAGE",
+          "link": 11
+        },
+        {
+          "name": "mask",
+          "type": "MASK",
+          "link": 12
+        }
+      ],
+      "outputs": [
+        {
+          "name": "texture",
+          "type": "IMAGE",
+          "links": [
+            13,
+            17
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CV2InpaintTexture"
+      },
+      "widgets_values": [
+        3,
+        "ns"
+      ]
+    },
+    {
+      "id": 10,
+      "type": "Hy3DApplyTexture",
+      "pos": [
+        1180,
+        450
+      ],
+      "size": [
+        320,
+        90
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "texture",
+          "type": "IMAGE",
+          "link": 13
+        },
+        {
+          "name": "renderer",
+          "type": "MESHRENDER",
+          "link": 14
+        }
+      ],
+      "outputs": [
+        {
+          "name": "trimesh",
+          "type": "TRIMESH",
+          "links": [
+            15
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Hy3DApplyTexture"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 11,
+      "type": "Hy3DExportMesh",
+      "pos": [
+        1560,
+        0
+      ],
+      "size": [
+        320,
+        130
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "trimesh",
+          "type": "TRIMESH",
+          "link": 15
+        }
+      ],
+      "outputs": [
+        {
+          "name": "glb_path",
+          "type": "STRING",
+          "links": [
+            16
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Hy3DExportMesh"
+      },
+      "widgets_values": [
+        "3D/Hunyuan_Textured",
+        "glb",
+        true
+      ]
+    },
+    {
+      "id": 12,
+      "type": "Preview3D",
+      "pos": [
+        1560,
+        220
+      ],
+      "size": [
+        430,
+        400
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model_file",
+          "type": "STRING",
+          "link": 16
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "Preview3D"
+      },
+      "widgets_values": [],
+      "title": "Textured mesh"
+    },
+    {
+      "id": 13,
+      "type": "SaveImage",
+      "pos": [
+        790,
+        560
+      ],
+      "size": [
+        340,
+        330
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 17
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveImage"
+      },
+      "widgets_values": [
+        "3D/Hunyuan_TextureAtlas"
+      ],
+      "title": "Saved texture atlas"
+    },
+    {
+      "id": 14,
+      "type": "Note",
+      "pos": [
+        0,
+        620
+      ],
+      "size": [
+        340,
+        240
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "Note"
+      },
+      "widgets_values": [
+        "Texture an existing mesh.\n1. Select the reference image.\n2. Click Choose model file in Upload 3D Model and select your GLB.\n3. Double-click Release-Model-Memory.bat, then Run.\nColour is baked into a 1024px atlas.\nDefaults: 512px views, 30 paint steps.\nIf GPU memory is insufficient, enable sequential_offload in the Paint loader."
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      0,
+      "IMAGE"
+    ],
+    [
+      2,
+      1,
+      1,
+      2,
+      1,
+      "MASK"
+    ],
+    [
+      3,
+      3,
+      0,
+      4,
+      0,
+      "TRIMESH"
+    ],
+    [
+      4,
+      4,
+      0,
+      5,
+      0,
+      "TRIMESH"
+    ],
+    [
+      5,
+      6,
+      0,
+      7,
+      0,
+      "HY3DDIFFUSERSPIPE"
+    ],
+    [
+      6,
+      2,
+      0,
+      7,
+      1,
+      "IMAGE"
+    ],
+    [
+      7,
+      5,
+      0,
+      7,
+      2,
+      "IMAGE"
+    ],
+    [
+      8,
+      5,
+      1,
+      7,
+      3,
+      "IMAGE"
+    ],
+    [
+      9,
+      7,
+      0,
+      8,
+      0,
+      "IMAGE"
+    ],
+    [
+      10,
+      5,
+      2,
+      8,
+      1,
+      "MESHRENDER"
+    ],
+    [
+      11,
+      8,
+      0,
+      9,
+      0,
+      "IMAGE"
+    ],
+    [
+      12,
+      8,
+      1,
+      9,
+      1,
+      "MASK"
+    ],
+    [
+      13,
+      9,
+      0,
+      10,
+      0,
+      "IMAGE"
+    ],
+    [
+      14,
+      8,
+      2,
+      10,
+      1,
+      "MESHRENDER"
+    ],
+    [
+      15,
+      10,
+      0,
+      11,
+      0,
+      "TRIMESH"
+    ],
+    [
+      16,
+      11,
+      0,
+      12,
+      0,
+      "STRING"
+    ],
+    [
+      17,
+      9,
+      0,
+      13,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.65,
+      "offset": [
+        35,
+        60
+      ]
+    }
+  },
+  "version": 0.4
+}

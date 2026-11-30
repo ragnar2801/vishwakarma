@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "model-designer": {
+      "command": "c:\\Users\\ragnar\\Downloads\\Projects\\GameDesign\\ModelDesigner\\backend\\.venv\\Scripts\\python.exe",
+      "args": [
+        "-m",
+        "model_designer.interfaces.mcp_server"
+      ],
+      "env": {
+        "PYTHONNOUSERSITE": "1",
+        "PYTHONUTF8": "1"
+      }
+    }
+  }
+}
