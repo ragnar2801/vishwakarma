@@ -16,8 +16,11 @@ def build_geometry_workflow(
     seed: int,
     profile: QualityProfile,
     filename_prefix: str,
+    model_filename: str = "hunyuan3d-dit-v2-0-fp16.safetensors",
+    scheduler: str = "FlowMatchEulerDiscreteScheduler",
+    guidance_scale: float = 5.5,
 ) -> dict[str, Any]:
-    """Construct the Hunyuan3D 2.0 geometry API graph tuned for 8 GB VRAM."""
+    """Construct the Hunyuan3D geometry API graph for the selected checkpoint."""
     return {
         "1": {
             "class_type": "LoadImage",
@@ -34,7 +37,7 @@ def build_geometry_workflow(
         "3": {
             "class_type": "Hy3DModelLoader",
             "inputs": {
-                "model": "hunyuan3d-dit-v2-0-fp16.safetensors",
+                "model": model_filename,
                 "attention_mode": "sdpa",
                 "cublas_ops": False,
             },
@@ -45,10 +48,10 @@ def build_geometry_workflow(
                 "pipeline": ["3", 0],
                 "image": ["2", 0],
                 "mask": ["2", 1],
-                "guidance_scale": 5.5,
+                "guidance_scale": guidance_scale,
                 "steps": profile.geometry_steps,
                 "seed": seed,
-                "scheduler": "FlowMatchEulerDiscreteScheduler",
+                "scheduler": scheduler,
                 "force_offload": False,
             },
         },
@@ -103,8 +106,9 @@ def build_texture_workflow(
     sequential_offload: bool,
     filename_prefix: str,
     atlas_prefix: str,
+    paint_model: str = "hunyuan3d-paint-v2-0",
 ) -> dict[str, Any]:
-    """Construct the Hunyuan3D Paint 2.0 API graph using direct `Hy3DLoadMesh`."""
+    """Construct the Hunyuan3D Paint API graph using direct `Hy3DLoadMesh`."""
     return {
         "1": {
             "class_type": "LoadImage",
@@ -138,7 +142,7 @@ def build_texture_workflow(
         "6": {
             "class_type": "LocalHy3DPaintModel",
             "inputs": {
-                "model": "hunyuan3d-paint-v2-0",
+                "model": paint_model,
                 "sequential_offload": sequential_offload,
             },
         },

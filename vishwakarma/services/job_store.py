@@ -128,7 +128,10 @@ class JobStore:
             pre_paint_max_faces=raw_gen["pre_paint_max_faces"],
             sequential_paint_offload=bool(raw_gen["sequential_paint_offload"]),
             free_vram_after=bool(raw_gen["free_vram_after"]),
-            provider_name=raw_gen["provider_name"],
+            provider_name=raw_gen.get("provider_name", "comfy"),
+            model=raw_gen.get("model"),
+            paint_model=raw_gen.get("paint_model"),
+            workflow=raw_gen.get("workflow"),
         )
         post_spec = PostProcessSpec(
             target_faces=raw_post["target_faces"],

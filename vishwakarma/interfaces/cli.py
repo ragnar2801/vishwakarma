@@ -138,7 +138,28 @@ def build_parser() -> argparse.ArgumentParser:
         "--preset",
         choices=[p.value for p in QualityPreset],
         default=QualityPreset.GAME_FAST.value,
-        help="Quality/speed profile tuned for RTX 2070 Super 8 GB (default: game_fast).",
+        help="Quality vs. speed profile (default: game_fast).",
+    )
+    gen.add_argument(
+        "--model",
+        help=(
+            "3D model or workflow recipe ID (e.g. trellis2, trellis2-int8, hunyuan3d-2.1, "
+            "hunyuan3d-2.0, hunyuan3d-2.0-turbo, hunyuan3d-2.0-mini-turbo, sf3d, tripo-api). "
+            "Defaults to active installed model."
+        ),
+    )
+    gen.add_argument(
+        "--workflow",
+        help="Optional ComfyUI workflow recipe ID or path to a custom ComfyUI API .json file.",
+    )
+    gen.add_argument(
+        "--paint-model",
+        help="Texture synthesis model ID (hunyuan3d-paint-v2-0 or hunyuan3d-paint-v2-0-turbo).",
+    )
+    gen.add_argument(
+        "--provider",
+        default="comfy",
+        help="3D generation provider backend (default: comfy).",
     )
     gen.add_argument(
         "--no-texture",
@@ -286,16 +307,50 @@ def build_parser() -> argparse.ArgumentParser:
         help="List all 46 bundled CC0 humanoid animation clips, genre presets, and bone sockets.",
     )
 
+    # 6b. models
+    mdl = sub.add_parser(
+        "models",
+        help="List, download, or select default 3D geometry and texture models.",
+    )
+    mdl_sub = mdl.add_subparsers(dest="models_action")
+    mdl_sub.add_parser("list", help="List available catalog and installed models.")
+    mdl_dl = mdl_sub.add_parser("download", help="Provision a 3D model/workflow recipe (nodes + weights) into ComfyUI.")
+    mdl_dl.add_argument(
+        "model_id",
+        help="Model or recipe ID (e.g. trellis2, trellis2-int8, hunyuan3d-2.1, hunyuan3d-2.0-turbo, sf3d, hunyuan3d-paint-v2-0).",
+    )
+    mdl_dl.add_argument(
+        "--include-paint",
+        action="store_true",
+        help="Also download the Hunyuan3D Paint pipeline when provisioning a two-stage Hunyuan3D 2.0 model.",
+    )
+    mdl_dl.add_argument(
+        "--no-default",
+        action="store_true",
+        help="Download without changing the active default model.",
+    )
+    mdl_dl.add_argument(
+        "--force",
+        action="store_true",
+        help="Re-download even if checkpoint file already exists.",
+    )
+    mdl_def = mdl_sub.add_parser("set-default", help="Set active default geometry and/or paint model.")
+    mdl_def.add_argument("--model", help="Default geometry model ID or filename.")
+    mdl_def.add_argument("--paint-model", help="Default paint model ID.")
+
     # 7. server
     srv = sub.add_parser(
         "server",
-        help="Manage the local headless ComfyUI GPU server.",
+        help="Manage or configure the connected ComfyUI server.",
     )
     srv.add_argument(
         "action",
-        choices=["status", "start", "free", "stop"],
-        help="Lifecycle action to run.",
+        choices=["status", "start", "free", "stop", "configure"],
+        help="Lifecycle or configuration action.",
     )
+    srv.add_argument("--comfy-dir", help="Bind Vishwakarma to an existing ComfyUI folder (used with 'server configure').")
+    srv.add_argument("--comfy-url", help="Bind Vishwakarma to a ComfyUI HTTP URL (used with 'server configure').")
+    srv.add_argument("--comfy-python", help="Explicit Python interpreter for ComfyUI (used with 'server configure').")
 
     # 5. job
     job = sub.add_parser("job", help="Inspect asynchronous background generation jobs.")
@@ -338,6 +393,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 octree_resolution=args.octree_resolution,
                 sequential_paint_offload=bool(args.sequential_offload),
                 free_vram_after=not bool(args.keep_vram),
+                provider_name=str(args.provider),
+                model=args.model,
+                paint_model=args.paint_model,
+                workflow=args.workflow,
             )
             if args.async_job:
                 payload = service.start_async_generation(gen_spec, post_spec)
@@ -393,8 +452,35 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.command == "clips":
             payload = service.list_humanoid_clips()
 
+        elif args.command == "models":
+            m_action = args.models_action or "list"
+            if m_action == "list":
+                payload = service.list_models()
+            elif m_action == "download":
+                payload = service.download_model(
+                    args.model_id,
+                    set_default=not bool(args.no_default),
+                    force=bool(args.force),
+                    include_paint=bool(args.include_paint),
+                )
+            elif m_action == "set-default":
+                payload = service.set_default_model(
+                    model=args.model,
+                    paint_model=args.paint_model,
+                )
+            else:
+                parser.error(f"Unknown models action: {m_action}")
+                return 2
+
         elif args.command == "server":
-            payload = service.manage_server(args.action)
+            if args.action == "configure":
+                payload = service.configure_comfy(
+                    comfy_dir=args.comfy_dir,
+                    comfy_url=args.comfy_url,
+                    comfy_python=args.comfy_python,
+                )
+            else:
+                payload = service.manage_server(args.action)
 
         elif args.command == "job":
             if args.job_action == "status":

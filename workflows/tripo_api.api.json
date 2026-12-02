@@ -1,0 +1,28 @@
+{
+  "_vk_meta": {
+    "id": "tripo_api",
+    "description": "Vanilla ComfyUI Official Tripo Cloud API node (zero local GPU VRAM required; uses ComfyUI API key)."
+  },
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "$image"
+    }
+  },
+  "2": {
+    "class_type": "TripoImageToModelNode",
+    "inputs": {
+      "image": ["1", 0],
+      "texture": true,
+      "pbr": true,
+      "model_seed": "$seed"
+    }
+  },
+  "3": {
+    "class_type": "SaveGLB",
+    "inputs": {
+      "mesh": ["2", 0],
+      "filename_prefix": "$filename_prefix"
+    }
+  }
+}

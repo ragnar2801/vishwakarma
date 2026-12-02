@@ -1,15 +1,39 @@
 ---
 name: vishwakarma
-description: Local 2D-to-3D object maker, auto-rigger, and animation pipeline (Vishwakarma MCP/CLI — Hunyuan3D 2.0 + Paint 2.0 + Make-It-Animatable + Headless Blender DSL) producing normalized static or multi-clip animated .glb meshes, .preview.png / .anim.png QA sheets, and .meta.json manifests for Three.js and Unity. Use whenever generating, rigging, animating, inspecting, rescaling, rotating, or integrating 3D game models.
+description: Agentic 2D-to-3D ComfyUI orchestrator, auto-rigger, and animation pipeline (TRELLIS.2, Hunyuan3D 2.0/2.1/Turbo/Mini, SF3D, custom ComfyUI workflows + Make-It-Animatable + Headless Blender DSL) producing normalized static or multi-clip animated .glb meshes, .preview.png / .anim.png QA sheets, and .meta.json manifests for Three.js and Unity. Use whenever generating, rigging, animating, inspecting, rescaling, rotating, or integrating 3D game models.
 ---
 
 # Vishwakarma — Agentic 2D-to-3D Game Asset & Animation Skill
 
-`Vishwakarma` converts 2D concept images into normalized, game-ready glTF 2.0 `.glb` assets—and rigs and animates both **humanoids** and **arbitrary non-humanoid creatures, vehicles, and props**—100% locally on an 8 GB RTX 2070 Super + Headless Blender 5.2.
+`Vishwakarma` orchestrates **any local or external ComfyUI installation** (`trellis2`, `trellis2-int8`, `hunyuan3d-2.1`, `hunyuan3d-2.0` / `turbo` / `mini`, `sf3d`, `tripo-api`, or custom `workflows/*.json`) to convert 2D concept images into normalized, game-ready glTF 2.0 `.glb` assets—and rigs and animates both **humanoids** and **arbitrary non-humanoid creatures, vehicles, and props** via Make-It-Animatable + Headless Blender.
 
-* Pipeline root: `C:\Users\ragnar\Downloads\Projects\GameDesign\vishwakarma`
-* CLI entrypoint: `C:\Users\ragnar\Downloads\Projects\GameDesign\vishwakarma\vishwakarma.cmd`
-* MCP server tools: `generate_3d_asset`, `postprocess_3d_asset`, `inspect_3d_asset`, `animate_3d_asset`, `render_rig_blueprint`, `list_animation_clips`, `check_generation_job`, `manage_backend_server`
+* Setup on a new PC: see `SETUP.md` (`.\setup-pc.ps1`)
+* CLI entrypoint (local PC): `vishwakarma.cmd`
+* MCP server tools: `generate_3d_asset`, `postprocess_3d_asset`, `inspect_3d_asset`, `animate_3d_asset`, `render_rig_blueprint`, `list_animation_clips`, `check_generation_job`, `manage_backend_server`, `manage_models` *(plus `list_remote_assets` in Remote Mode)*
+
+---
+
+## 0. Local Mode vs. Remote Mode (Laptop / Cloud Agents)
+
+Vishwakarma supports **two modes** using the exact same MCP tool names:
+
+### Local Mode (Working directly on the GPU PC)
+* Uses local stdio MCP (`mcp-server.cmd`) or CLI (`vishwakarma.cmd`). No HTTP server or tunnel is needed.
+* Pass local filesystem paths directly (`image_path`, `glb_path`, `output_dir`) and inspect output PNGs on disk.
+
+### Remote Mode (Working from a Laptop or Remote Antigravity Agent)
+* The GPU PC runs `.\start-remote-mcp.ps1` (Streamable HTTP MCP over Cloudflare Tunnel with Bearer auth).
+* **Detecting Remote Mode:** If `list_remote_assets` is available (or `generate_3d_asset` accepts `upload_id` / `image_url` / `image_base64`), you are connected to a **Remote Vishwakarma GPU server**—do **NOT** pass local laptop file paths like `C:\...` or `/Users/...` to the remote server.
+* **Remote End-to-End Loop:**
+  1. **Send the 2D concept image:** Pass `image_url`, `image_base64` (+ `image_filename`), OR upload via `curl -X POST "<base_url>/upload" -H "Authorization: Bearer <token>" -F "file=@concept.png"` and pass the returned `upload_id` to `generate_3d_asset`.
+  2. **Async Polling (avoids 100s tunnel timeouts):** Remote `generate_3d_asset` defaults to `async_mode=true` and returns `{ job_id, asset_id }`. Poll `check_generation_job(job_id=...)` every `10–15s` until `status == "succeeded"`.
+  3. **Visual QA (Built-in):** Completed `check_generation_job`, `postprocess_3d_asset`, `render_rig_blueprint`, and `animate_3d_asset` calls return the `.preview.png` / `.blueprint.png` / `.anim.png` directly as an inline MCP image block—inspect it immediately!
+  4. **Chain Follow-up Tools via `asset_id`:** Pass `asset_id="..."` (instead of `glb_path`) to `postprocess_3d_asset`, `render_rig_blueprint`, `animate_3d_asset`, and `inspect_3d_asset`.
+  5. **Download Final Game Assets into Your Workspace:** Each response includes `artifacts.glb` and `artifacts.meta_json` HTTPS URLs. Download them straight into your game's `public/models/` folder using:
+     ```bash
+     curl -fL -H "Authorization: Bearer <token>" "<artifacts.glb>" -o "public/models/<name>.glb"
+     curl -fL -H "Authorization: Bearer <token>" "<artifacts.meta_json>" -o "public/models/<name>.meta.json"
+     ```
 
 ---
 
@@ -39,10 +63,10 @@ description: Local 2D-to-3D object maker, auto-rigger, and animation pipeline (V
 ## 2. End-to-End Agent Workflow
 
 ### Step 1: Generate the Normalized Static `.glb`
-Use MCP `generate_3d_asset` (supports `async_mode=true` + `check_generation_job`) or CLI (`~75–110s` on RTX 2070 Super; **strictly 1 GPU generation at a time**):
+Use MCP `generate_3d_asset` (supports `model="trellis2" | "trellis2-int8" | "hunyuan3d-2.1" | "hunyuan3d-2.0" | "hunyuan3d-2.0-turbo" | "hunyuan3d-2.0-mini-turbo" | "sf3d" | "tripo-api"`, `workflow=...`, `async_mode=true` + `check_generation_job`; call `manage_models` to inspect/provision models or `manage_backend_server(action="configure", comfy_dir=...)` to attach to an existing ComfyUI) or CLI (**strictly 1 generation at a time**):
 
 ```powershell
-C:\Users\ragnar\Downloads\Projects\GameDesign\vishwakarma\vishwakarma.cmd generate `
+.\vishwakarma.cmd generate `
   --image "path\to\concept.png" `
   --name "explorer_hero" `
   --out "path\to\game\public\models" `

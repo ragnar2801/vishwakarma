@@ -8,7 +8,9 @@
 #>
 param(
     [string]$TargetProject = "",
-    [switch]$Global
+    [switch]$Global,
+    [string]$RemoteUrl = "",
+    [string]$RemoteToken = ""
 )
 
 $ErrorActionPreference = 'Stop'
@@ -54,12 +56,24 @@ function Merge-McpConfigFile([string]$ConfigPath) {
         }
     }
 
-    $rootObj["mcpServers"]["vishwakarma"] = @{
-        command = $pythonExe
-        args    = @("-m", "vishwakarma.interfaces.mcp_server")
-        env     = @{
-            PYTHONNOUSERSITE = "1"
-            PYTHONUTF8       = "1"
+    if ($RemoteUrl) {
+        $normalizedUrl = $RemoteUrl.Trim().TrimEnd('/')
+        if (-not $normalizedUrl.EndsWith("/mcp")) {
+            $normalizedUrl = "$normalizedUrl/mcp"
+        }
+        $entry = @{ serverUrl = $normalizedUrl }
+        if ($RemoteToken) {
+            $entry["headers"] = @{ Authorization = "Bearer $($RemoteToken.Trim())" }
+        }
+        $rootObj["mcpServers"]["vishwakarma"] = $entry
+    } else {
+        $rootObj["mcpServers"]["vishwakarma"] = @{
+            command = $pythonExe
+            args    = @("-m", "vishwakarma.interfaces.mcp_server")
+            env     = @{
+                PYTHONNOUSERSITE = "1"
+                PYTHONUTF8       = "1"
+            }
         }
     }
 
@@ -92,7 +106,17 @@ if ($Global) {
         & $claudeCmd.Source mcp remove --scope user model-designer *> $null
         & $claudeCmd.Source mcp remove --scope user vishwakarma *> $null
         $ErrorActionPreference = $prevErr
-        & $claudeCmd.Source mcp add --scope user vishwakarma -e PYTHONNOUSERSITE=1 -e PYTHONUTF8=1 -- $pythonExe -m vishwakarma.interfaces.mcp_server
+        if ($RemoteUrl) {
+            $normalizedUrl = $RemoteUrl.Trim().TrimEnd('/')
+            if (-not $normalizedUrl.EndsWith("/mcp")) { $normalizedUrl = "$normalizedUrl/mcp" }
+            if ($RemoteToken) {
+                & $claudeCmd.Source mcp add --scope user --transport http vishwakarma $normalizedUrl --header "Authorization: Bearer $($RemoteToken.Trim())"
+            } else {
+                & $claudeCmd.Source mcp add --scope user --transport http vishwakarma $normalizedUrl
+            }
+        } else {
+            & $claudeCmd.Source mcp add --scope user vishwakarma -e PYTHONNOUSERSITE=1 -e PYTHONUTF8=1 -- $pythonExe -m vishwakarma.interfaces.mcp_server
+        }
         Write-Output "Registered user-scoped MCP server 'vishwakarma' in Claude Code."
     } else {
         Write-Warning "Claude CLI not found on PATH; skipped 'claude mcp add --scope user'."

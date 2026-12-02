@@ -12,7 +12,7 @@ from vishwakarma.exceptions import ConfigurationError
 
 
 class QualityPreset(str, Enum):
-    """Pre-tuned quality/VRAM profiles for an 8 GB RTX 2070 Super."""
+    """Quality vs. inference speed presets."""
 
     DRAFT = "draft"
     GAME_FAST = "game_fast"
@@ -122,7 +122,10 @@ class GenerationSpec:
     pre_paint_max_faces: int | None = None
     sequential_paint_offload: bool = False
     free_vram_after: bool = True
-    provider_name: str = "comfy_hunyuan"
+    provider_name: str = "comfy"
+    model: str | None = None
+    paint_model: str | None = None
+    workflow: str | None = None
 
     def validate(self) -> None:
         if not self.image_path.exists() or not self.image_path.is_file():

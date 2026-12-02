@@ -1,8 +1,11 @@
-"""Headless lifecycle manager for the local ComfyUI GPU backend process."""
+"""Headless lifecycle manager for the local ComfyUI backend across AMD, NVIDIA, MPS, and CPU."""
 
 from __future__ import annotations
 
+import json
 import os
+from pathlib import Path
+import shutil
 import subprocess
 import time
 from typing import Any
@@ -13,21 +16,23 @@ from vishwakarma.providers.comfy_hunyuan.client import ComfyHttpClient
 
 
 class ComfyServerLifecycle:
-    """Starts, monitors, frees VRAM on, and stops the local ComfyUI server."""
+    """Starts, monitors, frees memory on, and stops the local ComfyUI server."""
 
     def __init__(self, settings: AppSettings, client: ComfyHttpClient) -> None:
         self._settings = settings
         self._client = client
 
     def status(self) -> dict[str, Any]:
-        """Query live server status and GPU memory telemetry."""
+        """Query live server status and accelerator memory telemetry."""
         stats = self._client.get_system_stats(timeout=3.0)
         pid = self._read_recorded_pid()
         if stats is None:
+            hw = self._probe_backend_hardware()
             return {
                 "running": False,
                 "base_url": self._client.base_url,
                 "recorded_pid": pid,
+                "detected_accelerator": hw,
             }
 
         devices = stats.get("devices") or []
@@ -39,13 +44,14 @@ class ComfyServerLifecycle:
             "base_url": self._client.base_url,
             "recorded_pid": pid,
             "comfyui_version": stats.get("system", {}).get("comfyui_version"),
+            "device_type": gpu.get("type"),
             "gpu_name": gpu.get("name"),
             "vram_total_mb": round(vram_total / 1048576, 1) if vram_total else None,
             "vram_free_mb": round(vram_free / 1048576, 1) if vram_free else None,
         }
 
     def ensure_running(self) -> dict[str, Any]:
-        """Start ComfyUI headlessly if it is not already listening."""
+        """Start ComfyUI headlessly with hardware-appropriate flags if not already running."""
         current = self.status()
         if current["running"]:
             return current
@@ -55,6 +61,9 @@ class ComfyServerLifecycle:
         paths.validate_backend_installation()
         paths.logs_dir.mkdir(parents=True, exist_ok=True)
         paths.cache_dir.mkdir(parents=True, exist_ok=True)
+        self._sync_bundled_custom_nodes()
+
+        hw = self._probe_backend_hardware()
 
         env = os.environ.copy()
         env["HF_HOME"] = str(paths.cache_dir / "huggingface")
@@ -63,22 +72,30 @@ class ComfyServerLifecycle:
         env["PYTHONNOUSERSITE"] = "1"
         env["PYTHONUTF8"] = "1"
 
+        # Append pure-PyTorch `custom_rasterizer` fallback to PYTHONPATH so AMD / non-nvcc
+        # setups work out of the box while native wheels in site-packages still take precedence.
+        fallback_dir = str(
+            (Path(__file__).resolve().parents[2] / "rasterizer_fallback").resolve()
+        )
+        existing_py_path = env.get("PYTHONPATH", "").strip()
+        env["PYTHONPATH"] = (
+            f"{existing_py_path}{os.pathsep}{fallback_dir}" if existing_py_path else fallback_dir
+        )
+
         cmd = [
-            str(paths.python_exe),
+            str(paths.comfy_python_exe),
             "-s",
             "main.py",
             "--listen",
             server.host,
             "--port",
             str(server.port),
-            "--lowvram",
-            "--reserve-vram",
-            str(server.reserve_vram_gb),
             "--use-pytorch-cross-attention",
-            "--disable-pinned-memory",
-            "--disable-dynamic-vram",
             "--disable-comfy-compiler",
         ]
+        cmd.extend(self._resolve_hardware_flags(hw))
+        if server.extra_args:
+            cmd.extend(server.extra_args)
 
         stdout_path = paths.logs_dir / "comfyui-stdout.log"
         stderr_path = paths.logs_dir / "comfyui-stderr.log"
@@ -111,7 +128,7 @@ class ComfyServerLifecycle:
                 tail = self._tail_log(stderr_path)
                 raise BackendServerError(
                     f"ComfyUI exited unexpectedly during startup (code {exit_code}).",
-                    details={"stderr_tail": tail},
+                    details={"stderr_tail": tail, "launch_cmd": cmd},
                 )
             live = self.status()
             if live["running"]:
@@ -120,8 +137,100 @@ class ComfyServerLifecycle:
 
         raise BackendServerError(
             f"Timed out waiting {server.startup_timeout_seconds}s for ComfyUI to start.",
-            details={"stderr_tail": self._tail_log(stderr_path)},
+            details={"stderr_tail": self._tail_log(stderr_path), "launch_cmd": cmd},
         )
+
+    def _sync_bundled_custom_nodes(self) -> None:
+        """Ensure Vishwakarma's tracked `local_hunyuan_image` ComfyUI node is installed."""
+        src = Path(__file__).resolve().parent / "comfy_nodes" / "local_hunyuan_image"
+        dst = self._settings.paths.custom_nodes_dir / "local_hunyuan_image"
+        if not src.is_dir():
+            return
+        dst.mkdir(parents=True, exist_ok=True)
+        for py_file in src.glob("*.py"):
+            shutil.copy2(py_file, dst / py_file.name)
+
+    def _probe_backend_hardware(self) -> dict[str, Any]:
+        """Detect accelerator backend (CUDA / ROCm / DirectML / MPS / CPU) and VRAM size."""
+        py_exe = self._settings.paths.comfy_python_exe
+        if not py_exe.is_file():
+            py_exe = self._settings.paths.python_exe
+        if not py_exe.is_file():
+            return {"backend": "unknown", "vram_gb": None, "device_name": None}
+
+        probe_code = (
+            "import importlib.util, json\n"
+            "info = {'backend': 'cpu', 'vram_gb': None, 'device_name': 'CPU'}\n"
+            "try:\n"
+            "    import torch\n"
+            "    if torch.cuda.is_available():\n"
+            "        p = torch.cuda.get_device_properties(0)\n"
+            "        hip = getattr(torch.version, 'hip', None)\n"
+            "        info = {\n"
+            "            'backend': 'rocm' if hip else 'cuda',\n"
+            "            'vram_gb': round(p.total_memory / (1024**3), 2),\n"
+            "            'device_name': p.name,\n"
+            "        }\n"
+            "    elif importlib.util.find_spec('torch_directml') is not None:\n"
+            "        import torch_directml\n"
+            "        info = {'backend': 'directml', 'vram_gb': None, 'device_name': torch_directml.device_name(0)}\n"
+            "    elif hasattr(torch.backends, 'mps') and torch.backends.mps.is_available():\n"
+            "        info = {'backend': 'mps', 'vram_gb': None, 'device_name': 'Apple Silicon MPS'}\n"
+            "except Exception as e:\n"
+            "    info['probe_error'] = str(e)\n"
+            "print(json.dumps(info))\n"
+        )
+        try:
+            proc = subprocess.run(
+                [str(py_exe), "-s", "-c", probe_code],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                return json.loads(proc.stdout.strip().splitlines()[-1])
+        except Exception:
+            pass
+        return {"backend": "unknown", "vram_gb": None, "device_name": None}
+
+    def _resolve_hardware_flags(self, hw: dict[str, Any]) -> list[str]:
+        """Select ComfyUI device and VRAM flags dynamically instead of hardcoding a GPU."""
+        server = self._settings.server
+        flags: list[str] = []
+
+        # 1. Device backend selection
+        dev_mode = server.device_mode
+        detected = hw.get("backend", "unknown")
+        if dev_mode == "cpu" or (dev_mode == "auto" and detected == "cpu"):
+            flags.append("--cpu")
+            return flags
+        if dev_mode == "directml" or (dev_mode == "auto" and detected == "directml"):
+            flags.append("--directml")
+
+        # 2. VRAM tier selection
+        vram_mode = server.vram_mode
+        vram_gb = hw.get("vram_gb")
+        if vram_mode == "lowvram":
+            flags.extend(["--lowvram", "--disable-pinned-memory"])
+        elif vram_mode == "highvram":
+            flags.append("--highvram")
+        elif vram_mode == "novram":
+            flags.append("--novram")
+        elif vram_mode == "normal":
+            flags.append("--normalvram")
+        else:
+            # 'auto': only enable lowvram safeguards on <=10 GB cards; let >=12 GB GPUs
+            # (e.g. RX 9070 XT 16 GB, RTX 4080/4090) run at full native speed.
+            if isinstance(vram_gb, (int, float)) and vram_gb <= 10.5:
+                flags.extend(["--lowvram", "--disable-pinned-memory"])
+                if server.reserve_vram_gb <= 0:
+                    flags.extend(["--reserve-vram", "1.0"])
+
+        if server.reserve_vram_gb > 0:
+            flags.extend(["--reserve-vram", str(server.reserve_vram_gb)])
+
+        return flags
 
     def free_vram(self) -> dict[str, Any]:
         """Unload cached models from VRAM/RAM if the server is running and idle."""
@@ -144,7 +253,6 @@ class ComfyServerLifecycle:
 
         stopped = False
         if os.name == "nt":
-            # Verify the PID still corresponds to our backend Python before killing.
             check = subprocess.run(
                 ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
                 capture_output=True,

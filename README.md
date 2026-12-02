@@ -1,6 +1,8 @@
 # Vishwakarma
 
-Universal **100% local Image-to-3D & Animation game asset pipeline** tuned for an **NVIDIA RTX 2070 Super (8 GB VRAM) + 16 GB RAM + Headless Blender 5.2**, built for agentic workflows across **Claude Code (Opus)** and **Antigravity (Carbon)** targeting **Three.js** and **Unity**.
+Universal **local & remote Image-to-3D & Animation game asset pipeline** supporting **AMD Radeon, NVIDIA RTX, Apple Silicon, and CPU** with **selectable 3D checkpoints** + Headless Blender, built for agentic workflows across **Claude Code** and **Antigravity** targeting **Three.js** and **Unity**.
+
+> **Setting up on a new PC?** Hand the repo to an agent and point it at **[SETUP.md](SETUP.md)** (`.\setup-pc.ps1`).
 
 ---
 

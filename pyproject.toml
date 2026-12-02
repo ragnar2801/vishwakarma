@@ -13,6 +13,7 @@ dependencies = []
 [project.scripts]
 vishwakarma = "vishwakarma.interfaces.cli:main"
 vishwakarma-mcp = "vishwakarma.interfaces.mcp_server:main"
+vishwakarma-remote-mcp = "vishwakarma.interfaces.http_mcp_server:main"
 
 [tool.setuptools.packages.find]
 include = ["vishwakarma*"]

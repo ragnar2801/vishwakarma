@@ -1,0 +1,42 @@
+{
+  "_vk_meta": {
+    "id": "sf3d",
+    "description": "Stability AI Stable Fast 3D (~1-2s single-pass UV-textured GLB via ComfyUI-SF3D / stable-fast-3d)."
+  },
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "$image"
+    }
+  },
+  "2": {
+    "class_type": "InvertMask",
+    "inputs": {
+      "mask": ["1", 1]
+    }
+  },
+  "3": {
+    "class_type": "StableFast3DLoader",
+    "inputs": {
+      "model_name": "$model"
+    }
+  },
+  "4": {
+    "class_type": "StableFast3DSampler",
+    "inputs": {
+      "model": ["3", 0],
+      "image": ["1", 0],
+      "mask": ["2", 0],
+      "foreground_ratio": 0.85,
+      "texture_resolution": "$texture_size",
+      "remesh": "triangle"
+    }
+  },
+  "5": {
+    "class_type": "StableFast3DSave",
+    "inputs": {
+      "mesh": ["4", 0],
+      "filename_prefix": "$filename_prefix"
+    }
+  }
+}

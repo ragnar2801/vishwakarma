@@ -1,0 +1,90 @@
+{
+  "_vk_meta": {
+    "id": "hunyuan3d_paint",
+    "description": "Hunyuan3D Paint 2.0 multi-view UV texture synthesis stage via standard ComfyUI-Hunyuan3DWrapper nodes."
+  },
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "$image"
+    }
+  },
+  "3": {
+    "class_type": "Hy3DLoadMesh",
+    "inputs": {
+      "glb_path": "$geometry_glb"
+    }
+  },
+  "4": {
+    "class_type": "Hy3DMeshUVWrap",
+    "inputs": {
+      "trimesh": ["3", 0]
+    }
+  },
+  "5": {
+    "class_type": "Hy3DRenderMultiView",
+    "inputs": {
+      "render_size": "$view_size",
+      "texture_size": "$texture_size",
+      "normal_space": "world",
+      "trimesh": ["4", 0]
+    }
+  },
+  "6": {
+    "class_type": "DownloadAndLoadHy3DPaintModel",
+    "inputs": {
+      "model": "$paint_model"
+    }
+  },
+  "7": {
+    "class_type": "Hy3DSampleMultiView",
+    "inputs": {
+      "view_size": "$view_size",
+      "steps": "$paint_steps",
+      "seed": "$seed",
+      "denoise_strength": 1.0,
+      "pipeline": ["6", 0],
+      "ref_image": ["1", 0],
+      "normal_maps": ["5", 0],
+      "position_maps": ["5", 1]
+    }
+  },
+  "8": {
+    "class_type": "Hy3DBakeFromMultiview",
+    "inputs": {
+      "images": ["7", 0],
+      "renderer": ["5", 2]
+    }
+  },
+  "9": {
+    "class_type": "CV2InpaintTexture",
+    "inputs": {
+      "inpaint_radius": 3,
+      "inpaint_method": "ns",
+      "texture": ["8", 0],
+      "mask": ["8", 1]
+    }
+  },
+  "10": {
+    "class_type": "Hy3DApplyTexture",
+    "inputs": {
+      "texture": ["9", 0],
+      "renderer": ["8", 2]
+    }
+  },
+  "11": {
+    "class_type": "Hy3DExportMesh",
+    "inputs": {
+      "filename_prefix": "${filename_prefix}_tex",
+      "file_format": "glb",
+      "save_file": true,
+      "trimesh": ["10", 0]
+    }
+  },
+  "12": {
+    "class_type": "Preview3D",
+    "inputs": {
+      "model_file": ["11", 0]
+    }
+  }
+}

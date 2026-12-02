@@ -52,9 +52,10 @@ class ProviderRegistry:
 
 
 def create_default_registry() -> ProviderRegistry:
-    """Build the default provider registry with the local Hunyuan3D backend."""
-    from vishwakarma.providers.comfy_hunyuan.provider import ComfyHunyuanProvider
+    """Build the default provider registry with the universal ComfyUI workflow orchestrator."""
+    from vishwakarma.providers.comfy_orchestrator import ComfyWorkflowOrchestrator
 
     registry = ProviderRegistry()
-    registry.register("comfy_hunyuan", ComfyHunyuanProvider.from_settings)
+    registry.register("comfy", ComfyWorkflowOrchestrator.from_settings)
+    registry.register("comfy_hunyuan", ComfyWorkflowOrchestrator.from_settings)
     return registry

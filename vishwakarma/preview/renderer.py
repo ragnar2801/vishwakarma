@@ -47,7 +47,7 @@ class PreviewRenderer:
         faces_count = int(len(loaded.faces))
 
         try:
-            tiles = self._render_cuda_tiles(loaded, tile_size=tile_size)
+            tiles = self._render_mesh_tiles(loaded, tile_size=tile_size)
         except Exception:
             tiles = self._render_cpu_fallback_tiles(loaded, tile_size=tile_size)
 
@@ -81,22 +81,21 @@ class PreviewRenderer:
         sheet.save(str(output_png_path), format="PNG", optimize=True)
         return output_png_path.resolve()
 
-    def _render_cuda_tiles(self, mesh: Any, *, tile_size: int) -> list[Any]:
-        """Render tiles via the compiled `sm_75` CUDA `MeshRender`."""
+    def _render_mesh_tiles(self, mesh: Any, *, tile_size: int) -> list[Any]:
+        """Render textured/shaded tiles via `MeshRender` (native GPU or pure-PyTorch rasterizer)."""
         import numpy as np
         from PIL import Image
         import torch
         import torch.nn.functional as F
 
-        if not torch.cuda.is_available():
-            raise RuntimeError("CUDA not available for GPU preview rendering.")
-
+        fallback_dir = str((Path(__file__).resolve().parents[1] / "rasterizer_fallback").resolve())
         comfy_str = str(self._paths.comfyui_dir)
         nodes_str = str(self._paths.custom_nodes_dir)
-        if comfy_str not in sys.path:
-            sys.path.insert(0, comfy_str)
-        if nodes_str not in sys.path:
-            sys.path.insert(0, nodes_str)
+        for extra_path in (fallback_dir, comfy_str, nodes_str):
+            if extra_path not in sys.path:
+                sys.path.insert(0, extra_path)
+
+        device_str = "cuda" if torch.cuda.is_available() else "cpu"
 
         # Redirect stray print() calls inside MeshRender so stdout stays clean for MCP stdio.
         with contextlib.redirect_stdout(io.StringIO()):
@@ -106,6 +105,7 @@ class PreviewRenderer:
             renderer = module.MeshRender(
                 default_resolution=tile_size,
                 texture_size=1024,
+                device=device_str,
             )
             renderer.load_mesh(mesh.copy())
 
@@ -183,7 +183,8 @@ class PreviewRenderer:
                         tiles.append(Image.fromarray(arr))
         finally:
             del renderer
-            torch.cuda.empty_cache()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
 
         return tiles
 

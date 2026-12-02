@@ -190,6 +190,89 @@ class AssetService:
         """Return catalog of all 46 bundled CC0 humanoid clips, presets, and bone sockets."""
         return self._animation_engine.list_humanoid_clips()
 
+    def list_models(self) -> dict[str, Any]:
+        """Return all ComfyUI workflow recipes, installed models, and live node readiness."""
+        from vishwakarma.model_catalog import describe_models_status
+
+        installed_nodes: set[str] | None = None
+        client = ComfyHttpClient(self._settings.server)
+        if client.get_system_stats(timeout=1.5) is not None:
+            try:
+                installed_nodes = client.get_installed_node_classes(timeout=10.0)
+            except Exception:
+                installed_nodes = None
+        return describe_models_status(self._settings.paths, installed_nodes=installed_nodes)
+
+    def download_model(
+        self,
+        model_id: str,
+        *,
+        set_default: bool = True,
+        force: bool = False,
+        include_paint: bool = False,
+    ) -> dict[str, Any]:
+        """Provision a 3D model / workflow recipe (nodes + weights) into the configured ComfyUI."""
+        from vishwakarma.model_catalog import provision_recipe_or_model
+
+        return provision_recipe_or_model(
+            self._settings.paths,
+            model_id,
+            set_default=set_default,
+            force=force,
+            include_paint=include_paint,
+        )
+
+    def set_default_model(
+        self,
+        *,
+        model: str | None = None,
+        paint_model: str | None = None,
+    ) -> dict[str, Any]:
+        """Persist the user's preferred default 3D model/workflow and/or paint model."""
+        from vishwakarma.model_catalog import (
+            describe_models_status,
+            resolve_paint_model,
+            resolve_workflow_recipe,
+            save_model_preferences,
+        )
+
+        if model:
+            r, _ = resolve_workflow_recipe(self._settings.paths, requested_model=model)
+            model = r.id
+        if paint_model:
+            resolve_paint_model(self._settings.paths, paint_model)
+        save_model_preferences(
+            self._settings.paths,
+            default_model=model,
+            default_paint_model=paint_model,
+        )
+        return describe_models_status(self._settings.paths)
+
+    def configure_comfy(
+        self,
+        *,
+        comfy_dir: str | None = None,
+        comfy_url: str | None = None,
+        comfy_python: str | None = None,
+    ) -> dict[str, Any]:
+        """Point Vishwakarma at an existing local or remote ComfyUI installation."""
+        from vishwakarma.config import AppSettings, save_comfy_overrides
+
+        saved = save_comfy_overrides(
+            self._settings.paths.backend_root,
+            comfy_dir=comfy_dir,
+            comfy_url=comfy_url,
+            comfy_python=comfy_python,
+        )
+        self._settings = AppSettings.load(project_root=self._settings.paths.project_root)
+        return {
+            "saved_overrides": saved,
+            "resolved_comfyui_dir": str(self._settings.paths.comfyui_dir),
+            "resolved_comfy_python": str(self._settings.paths.comfy_python_exe),
+            "resolved_comfy_url": self._settings.server.base_url,
+            "comfy_main_exists": (self._settings.paths.comfyui_dir / "main.py").is_file(),
+        }
+
     def manage_server(self, action: str) -> dict[str, Any]:
         """Control the local ComfyUI GPU backend (`status`, `start`, `free_vram`, `stop`)."""
         client = ComfyHttpClient(self._settings.server)

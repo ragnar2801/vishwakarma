@@ -1,0 +1,79 @@
+{
+  "_vk_meta": {
+    "id": "hunyuan3d_geo",
+    "description": "Hunyuan3D 2.0 / Fast / Turbo / Mini geometry stage via standard ComfyUI-Hunyuan3DWrapper nodes."
+  },
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "$image"
+    }
+  },
+  "2": {
+    "class_type": "InvertMask",
+    "inputs": {
+      "mask": ["1", 1]
+    }
+  },
+  "3": {
+    "class_type": "Hy3DModelLoader",
+    "inputs": {
+      "model": "$model",
+      "attention_mode": "sdpa",
+      "cublas_ops": false
+    }
+  },
+  "4": {
+    "class_type": "Hy3DGenerateMesh",
+    "inputs": {
+      "pipeline": ["3", 0],
+      "image": ["1", 0],
+      "mask": ["2", 0],
+      "guidance_scale": "$guidance",
+      "steps": "$steps",
+      "seed": "$seed",
+      "scheduler": "$scheduler",
+      "force_offload": false
+    }
+  },
+  "5": {
+    "class_type": "Hy3DVAEDecode",
+    "inputs": {
+      "vae": ["3", 1],
+      "latents": ["4", 0],
+      "box_v": 1.01,
+      "octree_resolution": "$octree_resolution",
+      "num_chunks": "$num_chunks",
+      "mc_level": 0,
+      "mc_algo": "mc",
+      "enable_flash_vdm": true,
+      "force_offload": true
+    }
+  },
+  "6": {
+    "class_type": "Hy3DPostprocessMesh",
+    "inputs": {
+      "trimesh": ["5", 0],
+      "remove_floaters": true,
+      "remove_degenerate_faces": true,
+      "reduce_faces": true,
+      "max_facenum": "$target_faces",
+      "smooth_normals": false
+    }
+  },
+  "7": {
+    "class_type": "Hy3DExportMesh",
+    "inputs": {
+      "trimesh": ["6", 0],
+      "filename_prefix": "${filename_prefix}_geo",
+      "file_format": "glb",
+      "save_file": true
+    }
+  },
+  "9": {
+    "class_type": "Preview3D",
+    "inputs": {
+      "model_file": ["7", 0]
+    }
+  }
+}

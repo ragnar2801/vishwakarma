@@ -1,5 +1,8 @@
-"""Local ComfyUI + Hunyuan3D 2.0 / Paint 2.0 backend provider."""
+"""ComfyUI HTTP client and process lifecycle utilities."""
 
-from vishwakarma.providers.comfy_hunyuan.provider import ComfyHunyuanProvider
+from __future__ import annotations
 
-__all__ = ["ComfyHunyuanProvider"]
+from vishwakarma.providers.comfy_hunyuan.client import ComfyHttpClient
+from vishwakarma.providers.comfy_hunyuan.lifecycle import ComfyServerLifecycle
+
+__all__ = ["ComfyHttpClient", "ComfyServerLifecycle"]

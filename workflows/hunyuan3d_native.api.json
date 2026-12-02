@@ -1,0 +1,85 @@
+{
+  "_vk_meta": {
+    "id": "hunyuan3d_native",
+    "description": "Vanilla ComfyUI Native Hunyuan3D 2.1 shape workflow (zero custom nodes required)."
+  },
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "$image"
+    }
+  },
+  "2": {
+    "class_type": "ImageOnlyCheckpointLoader",
+    "inputs": {
+      "ckpt_name": "$model"
+    }
+  },
+  "3": {
+    "class_type": "ModelSamplingAuraFlow",
+    "inputs": {
+      "model": ["2", 0],
+      "shift": 1.0
+    }
+  },
+  "4": {
+    "class_type": "CLIPVisionEncode",
+    "inputs": {
+      "clip_vision": ["2", 1],
+      "image": ["1", 0],
+      "crop": "center"
+    }
+  },
+  "5": {
+    "class_type": "Hunyuan3Dv2Conditioning",
+    "inputs": {
+      "clip_vision_output": ["4", 0]
+    }
+  },
+  "6": {
+    "class_type": "EmptyLatentHunyuan3Dv2",
+    "inputs": {
+      "resolution": 4096,
+      "batch_size": 1
+    }
+  },
+  "7": {
+    "class_type": "KSampler",
+    "inputs": {
+      "model": ["3", 0],
+      "positive": ["5", 0],
+      "negative": ["5", 1],
+      "latent_image": ["6", 0],
+      "seed": "$seed",
+      "steps": "$steps",
+      "cfg": "$guidance",
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 1.0
+    }
+  },
+  "8": {
+    "class_type": "VAEDecodeHunyuan3D",
+    "inputs": {
+      "samples": ["7", 0],
+      "vae": ["2", 2],
+      "num_chunks": "$num_chunks",
+      "octree_resolution": "$octree_resolution"
+    }
+  },
+  "9": {
+    "class_type": "VoxelToMesh",
+    "inputs": {
+      "voxel": ["8", 0],
+      "algorithm": "surface net",
+      "threshold": 0.6
+    }
+  },
+  "10": {
+    "class_type": "SaveGLB",
+    "inputs": {
+      "mesh": ["9", 0],
+      "filename_prefix": "$filename_prefix"
+    }
+  }
+}

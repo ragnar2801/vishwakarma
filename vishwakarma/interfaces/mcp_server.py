@@ -51,7 +51,25 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
                     "type": "string",
                     "enum": ["draft", "game_fast", "game_standard", "high_detail"],
                     "default": "game_fast",
-                    "description": "Quality/speed preset tuned for 8 GB VRAM. Use 'game_fast' for most game props.",
+                    "description": "Quality/speed preset. Use 'game_fast' for most game props.",
+                },
+                "model": {
+                    "type": "string",
+                    "description": (
+                        "Optional 3D model or workflow recipe ID "
+                        "(e.g. 'trellis2', 'trellis2-int8', 'hunyuan3d-2.1', 'hunyuan3d-2.0', "
+                        "'hunyuan3d-2.0-fast', 'hunyuan3d-2.0-turbo', 'hunyuan3d-2.0-mini-turbo', "
+                        "'sf3d', 'tripo-api', or a custom workflow name in workflows/). "
+                        "Defaults to the active configured model."
+                    ),
+                },
+                "workflow": {
+                    "type": "string",
+                    "description": "Optional ComfyUI workflow recipe name or path to a custom ComfyUI API .json file.",
+                },
+                "paint_model": {
+                    "type": "string",
+                    "description": "Optional texture synthesis model ('hunyuan3d-paint-v2-0' or 'hunyuan3d-paint-v2-0-turbo').",
                 },
                 "target_size_meters": {
                     "type": "number",
@@ -338,17 +356,63 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
     },
     {
         "name": "manage_backend_server",
-        "description": "Inspect, pre-warm, flush GPU VRAM on, or stop the local ComfyUI 3D backend process.",
+        "description": "Inspect, pre-warm, flush GPU memory on, stop, or bind Vishwakarma to an existing ComfyUI installation.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["status", "start", "free_vram", "stop"],
-                    "description": "Server lifecycle action.",
-                }
+                    "enum": ["status", "start", "free_vram", "stop", "configure"],
+                    "description": "Server lifecycle or ComfyUI attachment action.",
+                },
+                "comfy_dir": {
+                    "type": "string",
+                    "description": "Path to an existing ComfyUI installation on disk (when action='configure').",
+                },
+                "comfy_url": {
+                    "type": "string",
+                    "description": "HTTP URL of a ComfyUI server, e.g. 'http://127.0.0.1:8188' (when action='configure').",
+                },
             },
             "required": ["action"],
+        },
+    },
+    {
+        "name": "manage_models",
+        "description": (
+            "List ComfyUI 3D workflow recipes & node/model readiness, switch the active default model, "
+            "or provision a recipe (weights + required custom node pack) into ComfyUI "
+            "(supports trellis2, trellis2-int8, hunyuan3d-2.1, hunyuan3d-2.0, hunyuan3d-2.0-turbo, "
+            "hunyuan3d-2.0-mini-turbo, sf3d, tripo-api, and custom workflows/*.json)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["list", "set_default", "download"],
+                    "default": "list",
+                    "description": "Model / recipe management action.",
+                },
+                "model": {
+                    "type": "string",
+                    "description": "Model or recipe ID (required for 'download'; optional for 'set_default').",
+                },
+                "paint_model": {
+                    "type": "string",
+                    "description": "Optional paint model ID for 'set_default'.",
+                },
+                "include_paint": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Also download Hunyuan3D Paint when provisioning a two-stage Hunyuan3D 2.0 model.",
+                },
+                "set_default": {
+                    "type": "boolean",
+                    "default": True,
+                    "description": "When downloading a model, also mark it as the active default.",
+                },
+            },
         },
     },
 ]
@@ -474,7 +538,31 @@ class VishwakarmaMcpServer:
                     else {"jobs": self.service.list_jobs()}
                 )
             elif name == "manage_backend_server":
-                payload = self.service.manage_server(str(args["action"]))
+                srv_act = str(args["action"])
+                if srv_act == "configure":
+                    payload = self.service.configure_comfy(
+                        comfy_dir=str(args["comfy_dir"]) if args.get("comfy_dir") else None,
+                        comfy_url=str(args["comfy_url"]) if args.get("comfy_url") else None,
+                    )
+                else:
+                    payload = self.service.manage_server(srv_act)
+            elif name == "manage_models":
+                m_action = str(args.get("action", "list"))
+                if m_action == "list":
+                    payload = self.service.list_models()
+                elif m_action == "download":
+                    payload = self.service.download_model(
+                        str(args["model"]),
+                        set_default=bool(args.get("set_default", True)),
+                        include_paint=bool(args.get("include_paint", False)),
+                    )
+                elif m_action == "set_default":
+                    payload = self.service.set_default_model(
+                        model=str(args["model"]) if args.get("model") else None,
+                        paint_model=str(args["paint_model"]) if args.get("paint_model") else None,
+                    )
+                else:
+                    raise ValueError(f"Unsupported manage_models action: {m_action!r}")
             else:
                 return {
                     "content": [
@@ -539,6 +627,9 @@ class VishwakarmaMcpServer:
             textured=bool(args.get("textured", True)),
             remove_background=bool(args.get("remove_background", True)),
             seed=int(args.get("seed", 123)),
+            model=str(args["model"]) if args.get("model") else None,
+            paint_model=str(args["paint_model"]) if args.get("paint_model") else None,
+            workflow=str(args["workflow"]) if args.get("workflow") else None,
         )
 
         if bool(args.get("async_mode", False)):

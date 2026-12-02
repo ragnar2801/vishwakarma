@@ -10,6 +10,8 @@ backend/assets/
 backend/logs/
 backend/samples/
 backend/verification/
+backend/model-preferences.json
+backend/comfy-config.json
 
 # Generated outputs & async job state
 output/
