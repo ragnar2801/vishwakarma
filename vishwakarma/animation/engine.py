@@ -9,9 +9,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from typing import Any
-
-import torch
+from typing import TYPE_CHECKING, Any
 
 from vishwakarma.config import AppSettings
 from vishwakarma.exceptions import (
@@ -24,6 +22,7 @@ from vishwakarma.models import (
     AnimationResult,
     AnimationSpec,
     BlueprintResult,
+    ExportFormat,
     sanitize_asset_name,
 )
 from vishwakarma.postprocess.collider import recommend_collider
@@ -46,14 +45,16 @@ from .humanoid_library import (
     get_humanoid_library_catalog,
     resolve_humanoid_clips,
 )
-from .mia.runner import MiaAutoRigger
 from .sheets import compose_animation_contact_sheet, compose_blueprint_sheet
+
+if TYPE_CHECKING:
+    from .mia.runner import MiaAutoRigger
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent / "blender_scripts"
 
 
 class AnimationEngine:
-    """High-level coordinator for Path A (`humanoid` MIA) and Path B (`custom_dsl`)."""
+    """High-level coordinator for `humanoid_rig` (T-pose), `humanoid` (MIA + clips), and `custom_dsl`."""
 
     def __init__(
         self,
@@ -68,6 +69,8 @@ class AnimationEngine:
     @property
     def _mia(self) -> MiaAutoRigger:
         if self._mia_rigger is None:
+            from .mia.runner import MiaAutoRigger
+
             self._mia_rigger = MiaAutoRigger(self._settings.paths.mia_models_dir)
         return self._mia_rigger
 
@@ -121,15 +124,19 @@ class AnimationEngine:
         )
 
     def animate(self, spec: AnimationSpec) -> AnimationResult:
-        """Rig and animate a static `.glb` via `humanoid` (MIA) or `custom_dsl`."""
+        """Rig (and optionally animate) a static `.glb` via `humanoid_rig`, `humanoid`, or `custom_dsl`."""
         spec.validate()
-        if spec.mode == AnimationMode.HUMANOID:
+        if spec.mode in (AnimationMode.HUMANOID_RIG, AnimationMode.HUMANOID):
             return self._animate_humanoid(spec)
         if spec.mode == AnimationMode.CUSTOM_DSL:
             return self._animate_custom_dsl(spec)
         raise ConfigurationError(f"Unsupported animation mode: {spec.mode}")
 
     def _ensure_vram_headroom_for_mia(self, min_free_mb: float = 1400.0) -> None:
+        try:
+            import torch
+        except ImportError:
+            return
         if not torch.cuda.is_available():
             return
         free_bytes, _ = torch.cuda.mem_get_info()
@@ -146,14 +153,23 @@ class AnimationEngine:
     def _animate_humanoid(self, spec: AnimationSpec) -> AnimationResult:
         started = time.monotonic()
         blender_exe = self._settings.paths.require_blender_exe()
-        quat_gltf = ensure_quaternius_library(self._settings.paths.animations_dir)
-        resolved_clips = resolve_humanoid_clips(spec.clips, spec.clip_preset)
+        tpose_only = spec.mode == AnimationMode.HUMANOID_RIG
+        quat_gltf: Path | None = None
+        resolved_clips: list[dict[str, Any]] = []
+        if not tpose_only:
+            quat_gltf = ensure_quaternius_library(self._settings.paths.animations_dir)
+            resolved_clips = resolve_humanoid_clips(spec.clips, spec.clip_preset)
 
         safe_name = sanitize_asset_name(spec.asset_name)
         out_dir = spec.output_dir.resolve()
         out_dir.mkdir(parents=True, exist_ok=True)
         src_glb = spec.glb_path.resolve()
+
+        want_glb = spec.export_format in (ExportFormat.BOTH, ExportFormat.GLB)
+        want_fbx = spec.export_format in (ExportFormat.BOTH, ExportFormat.FBX)
+
         out_glb = (out_dir / f"{safe_name}.glb").resolve()
+        out_fbx = (out_dir / f"{safe_name}.fbx").resolve()
         out_meta = (out_dir / f"{safe_name}.meta.json").resolve()
         out_anim_png = (out_dir / f"{safe_name}.anim.png").resolve()
         out_preview_png = (out_dir / f"{safe_name}.preview.png").resolve()
@@ -166,9 +182,12 @@ class AnimationEngine:
 
         with tempfile.TemporaryDirectory(prefix="md_humanoid_") as tmp_str:
             tmp_dir = Path(tmp_str)
-            # Copy source GLB if in-place overwrite (`src_glb == out_glb`)
+            working_glb = out_glb if want_glb else (tmp_dir / f"{safe_name}.glb")
+            final_fbx = out_fbx if want_fbx else None
+
+            # Copy source GLB if in-place overwrite (`src_glb == working_glb`)
             input_for_blender = src_glb
-            if src_glb == out_glb:
+            if src_glb == working_glb:
                 input_for_blender = tmp_dir / "source_input.glb"
                 shutil.copy2(src_glb, input_for_blender)
 
@@ -181,12 +200,17 @@ class AnimationEngine:
 
             report_json = tmp_dir / "retarget_report.json"
             frames_dir = tmp_dir / "frames"
+            tex_dir = tmp_dir / "fbx_tex"
             job_cfg = {
                 "orig_glb": str(input_for_blender),
                 "mia_npz": str(mia_npz),
                 "mixamo_fbx": str(self._mia.mixamo_template_fbx),
-                "quat_gltf": str(quat_gltf),
-                "out_glb": str(out_glb),
+                "tpose_only": tpose_only,
+                "quat_gltf": str(quat_gltf) if quat_gltf else None,
+                "out_glb": str(working_glb),
+                "out_fbx": str(final_fbx) if final_fbx else None,
+                "tex_dir": str(tex_dir),
+                "asset_name": safe_name,
                 "report_path": str(report_json),
                 "frames_dir": str(frames_dir),
                 "rig_name": f"{safe_name}_Rig",
@@ -210,10 +234,11 @@ class AnimationEngine:
 
             anim_sheet_path: Path | None = None
             if spec.render_preview and blender_report.get("rendered_rows"):
+                label_name = final_fbx.name if final_fbx else working_glb.name
                 anim_sheet_path = compose_animation_contact_sheet(
                     rendered_rows=blender_report["rendered_rows"],
                     header_title=(
-                        f"HUMANOID ANIMATION QA: {out_glb.name}  |  MIA ({mia_stats['inference_seconds']}s, "
+                        f"HUMANOID ANIMATION QA: {label_name}  |  MIA ({mia_stats['inference_seconds']}s, "
                         f"{mia_stats['peak_allocated_vram_mb']}MB VRAM)  |  "
                         f"Verts: {blender_report.get('reimported_glb_vertices')}  |  "
                         f"{len(blender_report['clips'])} Clips"
@@ -221,34 +246,41 @@ class AnimationEngine:
                     output_png_path=out_anim_png,
                 )
 
-        total_seconds = round(time.monotonic() - started, 2)
-        rig_manifest = {
-            "mode": "humanoid",
-            "rig_type": "mixamo_52" if spec.include_fingers else "mixamo_22",
-            "bone_count": blender_report["bone_count"],
-            "bones": blender_report["bones"],
-            "sockets": HUMANOID_SOCKETS,
-            "include_fingers": spec.include_fingers,
-            "lock_root_xz": spec.lock_root_xz,
-        }
-        diagnostics = {
-            "mia": mia_stats,
-            "retarget_and_export_seconds": blender_report["retarget_and_export_seconds"],
-            "total_animation_seconds": total_seconds,
-            "reimported_glb_vertices": blender_report.get("reimported_glb_vertices"),
-            "reimported_glb_triangles": blender_report.get("reimported_glb_triangles"),
-        }
-        return self._finalize_animated_asset(
-            safe_name=safe_name,
-            source_glb=src_glb,
-            out_glb=out_glb,
-            out_meta=out_meta,
-            out_preview_png=out_preview_png if spec.render_preview else None,
-            anim_sheet_path=anim_sheet_path,
-            clips_info=blender_report["clips"],
-            rig_manifest=rig_manifest,
-            diagnostics=diagnostics,
-        )
+            total_seconds = round(time.monotonic() - started, 2)
+            rig_manifest = {
+                "mode": "humanoid_rig" if tpose_only else "humanoid",
+                "tpose_rest": True,
+                "unity_avatar": "Humanoid",
+                "rig_type": "mixamo_52" if spec.include_fingers else "mixamo_22",
+                "bone_count": blender_report["bone_count"],
+                "bones": blender_report["bones"],
+                "sockets": HUMANOID_SOCKETS,
+                "include_fingers": spec.include_fingers,
+                "lock_root_xz": spec.lock_root_xz,
+            }
+            diagnostics = {
+                "mia": mia_stats,
+                "tpose_only": tpose_only,
+                "retarget_and_export_seconds": blender_report["retarget_and_export_seconds"],
+                "total_animation_seconds": total_seconds,
+                "reimported_glb_vertices": blender_report.get("reimported_glb_vertices"),
+                "reimported_glb_triangles": blender_report.get("reimported_glb_triangles"),
+                "exported_fbx_size_bytes": blender_report.get("exported_fbx_size_bytes"),
+            }
+            return self._finalize_animated_asset(
+                safe_name=safe_name,
+                source_glb=src_glb,
+                working_glb=working_glb,
+                final_glb=out_glb if want_glb else None,
+                final_fbx=final_fbx,
+                export_format=spec.export_format.value,
+                out_meta=out_meta,
+                out_preview_png=out_preview_png if spec.render_preview else None,
+                anim_sheet_path=anim_sheet_path,
+                clips_info=blender_report["clips"],
+                rig_manifest=rig_manifest,
+                diagnostics=diagnostics,
+            )
 
     def _animate_custom_dsl(self, spec: AnimationSpec) -> AnimationResult:
         started = time.monotonic()
@@ -271,23 +303,35 @@ class AnimationEngine:
         out_dir = spec.output_dir.resolve()
         out_dir.mkdir(parents=True, exist_ok=True)
         src_glb = spec.glb_path.resolve()
+
+        want_glb = spec.export_format in (ExportFormat.BOTH, ExportFormat.GLB)
+        want_fbx = spec.export_format in (ExportFormat.BOTH, ExportFormat.FBX)
+
         out_glb = (out_dir / f"{safe_name}.glb").resolve()
+        out_fbx = (out_dir / f"{safe_name}.fbx").resolve()
         out_meta = (out_dir / f"{safe_name}.meta.json").resolve()
         out_anim_png = (out_dir / f"{safe_name}.anim.png").resolve()
         out_preview_png = (out_dir / f"{safe_name}.preview.png").resolve()
 
         with tempfile.TemporaryDirectory(prefix="md_dsl_") as tmp_str:
             tmp_dir = Path(tmp_str)
+            working_glb = out_glb if want_glb else (tmp_dir / f"{safe_name}.glb")
+            final_fbx = out_fbx if want_fbx else None
+
             input_for_blender = src_glb
-            if src_glb == out_glb:
+            if src_glb == working_glb:
                 input_for_blender = tmp_dir / "source_input.glb"
                 shutil.copy2(src_glb, input_for_blender)
 
             report_json = tmp_dir / "dsl_report.json"
             frames_dir = tmp_dir / "frames"
+            tex_dir = tmp_dir / "fbx_tex"
             job_cfg = {
                 "orig_glb": str(input_for_blender),
-                "out_glb": str(out_glb),
+                "out_glb": str(working_glb),
+                "out_fbx": str(final_fbx) if final_fbx else None,
+                "tex_dir": str(tex_dir),
+                "asset_name": safe_name,
                 "report_path": str(report_json),
                 "frames_dir": str(frames_dir),
                 "render_preview": spec.render_preview,
@@ -306,10 +350,11 @@ class AnimationEngine:
 
             anim_sheet_path: Path | None = None
             if spec.render_preview and blender_report.get("rendered_rows"):
+                label_name = final_fbx.name if final_fbx else working_glb.name
                 anim_sheet_path = compose_animation_contact_sheet(
                     rendered_rows=blender_report["rendered_rows"],
                     header_title=(
-                        f"CUSTOM DSL ANIMATION QA: {out_glb.name}  |  "
+                        f"CUSTOM DSL ANIMATION QA: {label_name}  |  "
                         f"Bones: {blender_report['bone_count']} ({blender_report['skinning_mode']})  |  "
                         f"Verts: {blender_report.get('reimported_glb_vertices')}  |  "
                         f"{len(blender_report['clips'])} Clips"
@@ -317,41 +362,49 @@ class AnimationEngine:
                     output_png_path=out_anim_png,
                 )
 
-        total_seconds = round(time.monotonic() - started, 2)
-        rig_manifest = {
-            "mode": "custom_dsl",
-            "rig_type": str(dsl_dict.get("rig_name", "CustomRig")),
-            "skinning": blender_report["skinning_mode"],
-            "bone_count": blender_report["bone_count"],
-            "bones": blender_report["bones"],
-            "sockets": blender_report.get("sockets", {}),
-        }
-        diagnostics = {
-            "welded_vertices": blender_report["welded_vertices"],
-            "fallback_weighted_vertices": blender_report["fallback_weighted_vertices"],
-            "build_and_export_seconds": blender_report["build_and_export_seconds"],
-            "total_animation_seconds": total_seconds,
-            "reimported_glb_vertices": blender_report.get("reimported_glb_vertices"),
-            "reimported_glb_triangles": blender_report.get("reimported_glb_triangles"),
-        }
-        return self._finalize_animated_asset(
-            safe_name=safe_name,
-            source_glb=src_glb,
-            out_glb=out_glb,
-            out_meta=out_meta,
-            out_preview_png=out_preview_png if spec.render_preview else None,
-            anim_sheet_path=anim_sheet_path,
-            clips_info=blender_report["clips"],
-            rig_manifest=rig_manifest,
-            diagnostics=diagnostics,
-        )
+            total_seconds = round(time.monotonic() - started, 2)
+            rig_manifest = {
+                "mode": "custom_dsl",
+                "unity_avatar": "Generic",
+                "rig_type": str(dsl_dict.get("rig_name", "CustomRig")),
+                "skinning": blender_report["skinning_mode"],
+                "bone_count": blender_report["bone_count"],
+                "bones": blender_report["bones"],
+                "sockets": blender_report.get("sockets", {}),
+            }
+            diagnostics = {
+                "welded_vertices": blender_report["welded_vertices"],
+                "fallback_weighted_vertices": blender_report["fallback_weighted_vertices"],
+                "build_and_export_seconds": blender_report["build_and_export_seconds"],
+                "total_animation_seconds": total_seconds,
+                "reimported_glb_vertices": blender_report.get("reimported_glb_vertices"),
+                "reimported_glb_triangles": blender_report.get("reimported_glb_triangles"),
+                "exported_fbx_size_bytes": blender_report.get("exported_fbx_size_bytes"),
+            }
+            return self._finalize_animated_asset(
+                safe_name=safe_name,
+                source_glb=src_glb,
+                working_glb=working_glb,
+                final_glb=out_glb if want_glb else None,
+                final_fbx=final_fbx,
+                export_format=spec.export_format.value,
+                out_meta=out_meta,
+                out_preview_png=out_preview_png if spec.render_preview else None,
+                anim_sheet_path=anim_sheet_path,
+                clips_info=blender_report["clips"],
+                rig_manifest=rig_manifest,
+                diagnostics=diagnostics,
+            )
 
     def _finalize_animated_asset(
         self,
         *,
         safe_name: str,
         source_glb: Path,
-        out_glb: Path,
+        working_glb: Path,
+        final_glb: Path | None,
+        final_fbx: Path | None,
+        export_format: str,
         out_meta: Path,
         out_preview_png: Path | None,
         anim_sheet_path: Path | None,
@@ -359,19 +412,21 @@ class AnimationEngine:
         rig_manifest: dict[str, Any],
         diagnostics: dict[str, Any],
     ) -> AnimationResult:
-        if not out_glb.is_file():
-            raise AssetProcessingError(f"Expected animated GLB was not created: {out_glb}")
+        if not working_glb.is_file():
+            raise AssetProcessingError(f"Expected rigged GLB was not created: {working_glb}")
+        if final_fbx is not None and not final_fbx.is_file():
+            raise AssetProcessingError(f"Expected rigged FBX was not created: {final_fbx}")
 
-        scene = load_glb_scene(out_glb)
+        scene = load_glb_scene(working_glb)
         verts, tris, watertight = count_scene_topology(scene)
         b_min, b_max, _ = compute_scene_bounds(scene)
-        materials_info, animations = inspect_glb_materials_and_animations(out_glb)
+        materials_info, animations = inspect_glb_materials_and_animations(working_glb)
         collider = recommend_collider(b_min, b_max)
 
         rendered_preview: Path | None = None
         if out_preview_png is not None:
             rendered_preview = self._preview_renderer.render_contact_sheet(
-                glb_path=out_glb,
+                glb_path=working_glb,
                 output_png_path=out_preview_png,
                 tile_size=384,
                 asset_label=safe_name,
@@ -379,7 +434,9 @@ class AnimationEngine:
 
         metadata = build_asset_metadata(
             asset_name=safe_name,
-            glb_path=out_glb,
+            glb_path=final_glb,
+            fbx_path=final_fbx,
+            export_format=export_format,
             meta_path=out_meta,
             preview_path=rendered_preview,
             pivot="bottom-center",
@@ -403,7 +460,8 @@ class AnimationEngine:
         save_asset_metadata(metadata, out_meta)
 
         return AnimationResult(
-            glb_path=out_glb,
+            glb_path=final_glb,
+            fbx_path=final_fbx,
             meta_path=out_meta,
             anim_preview_path=anim_sheet_path,
             preview_path=rendered_preview,
@@ -458,6 +516,8 @@ class AnimationEngine:
             *script_args,
         ]
         env = os.environ.copy()
+        env.pop("PYTHONPATH", None)
+        env.pop("PYTHONHOME", None)
         env["PYTHONNOUSERSITE"] = "1"
         env["PYTHONUTF8"] = "1"
 

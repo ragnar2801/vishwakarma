@@ -59,7 +59,7 @@ vishwakarma/
 
 ## Quick Start (CLI)
 
-### 1. Generate a Game-Ready 3D Asset from a 2D Image
+### 1. Generate a Game-Ready 3D Asset from a 2D Image (`.fbx` + `.glb` by default)
 ```powershell
 .\vishwakarma.cmd generate `
   --image backend\samples\scifi_gun.jpg `
@@ -71,10 +71,11 @@ vishwakarma/
   --pivot center `
   --target-faces 5000
 ```
-Outputs inside `output\`:
-* `<name>.glb` — Low-poly, meter-scaled, PBR-fixed glTF 2.0 binary (`~300–600 KB`).
+Outputs inside `output\` (pass `--format both|fbx|glb`, default `both`):
+* `<name>.fbx` — Unity-native binary FBX (`FBX_SCALE_UNITS`, `-Z` forward / `Y` up, embedded `<name>_BaseColor.png` texture, zero leaf bones).
+* `<name>.glb` — Low-poly, meter-scaled, PBR-fixed glTF 2.0 binary (`~300–600 KB`) for Three.js & fast `<3s` re-runs.
 * `<name>.preview.png` — 2x2 labeled contact sheet (`FRONT (+Z)`, `RIGHT (+X)`, `BACK (-Z)`, `3/4 PERSPECTIVE`).
-* `<name>.meta.json` — Exact bounding box, triangle count, pivot, forward axis, PBR summary, and collider dimensions.
+* `<name>.meta.json` — Exact bounding box, triangle count, pivot, forward axis, PBR summary, Unity `ModelImporter` settings, and collider dimensions.
 
 ### 2. Re-Orient, Rescale, or Adjust PBR Without Regenerating (`<3s`)
 ```powershell
@@ -89,12 +90,22 @@ Outputs inside `output\`:
   --target-faces 0
 ```
 
-### 3. Rig & Animate a Humanoid Character (`~7s`, `<1 GB` VRAM, 46 CC0 Clips)
+### 3A. Auto-Rig a Humanoid into a Clean Unity Mecanim T-Pose `.fbx` (Zero Baked Clips, `~4s`)
+```powershell
+# Recommended for Unity: T-pose Mixamo rig (.fbx + .glb) with ZERO baked clips —
+# pair in Unity with shared Humanoid AnimatorController + com.unity.animation.rigging weapon IK
+.\vishwakarma.cmd rig `
+  --glb output\explorer_hero.glb `
+  --out output `
+  --name explorer_hero
+```
+
+### 3B. Rig & Retarget CC0 Humanoid Clips (`~7s`, `<1 GB` VRAM, 46 CC0 Clips)
 ```powershell
 # View all 46 CC0 humanoid clips, 9 genre presets, and standard attachment sockets
 .\vishwakarma.cmd clips
 
-# Auto-rig via Make-It-Animatable + retarget an Action-RPG clip bundle
+# Auto-rig via Make-It-Animatable + retarget an Action-RPG clip bundle (.fbx + .glb)
 .\vishwakarma.cmd animate `
   --glb output\explorer_hero.glb `
   --mode humanoid `
@@ -102,7 +113,7 @@ Outputs inside `output\`:
   --out output `
   --name explorer_hero
 ```
-Emits animated `explorer_hero.glb`, frame-progression QA sheet `explorer_hero.anim.png`, `explorer_hero.preview.png`, and `explorer_hero.meta.json` v1.1 (`animation_clips`, `estimated_stride_m`, `rig.sockets`).
+Emits animated `explorer_hero.fbx` + `explorer_hero.glb`, frame-progression QA sheet `explorer_hero.anim.png`, `explorer_hero.preview.png`, and `explorer_hero.meta.json` v1.2 (`animation_clips`, `estimated_stride_m`, `rig.sockets`).
 
 ### 4. Rig & Animate Any Non-Humanoid Creature, Vehicle, or Hinged Prop (`~2s`, `0 MB` VRAM)
 ```powershell

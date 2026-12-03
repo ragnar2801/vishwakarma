@@ -40,7 +40,9 @@ class AssetService:
         self._settings = settings
         self._registry = registry or create_default_registry()
         shared_preview = PreviewRenderer(settings.paths)
-        self._post_processor = post_processor or AssetPostProcessor(shared_preview)
+        self._post_processor = post_processor or AssetPostProcessor(
+            shared_preview, settings.paths
+        )
         self._animation_engine = animation_engine or AnimationEngine(
             settings, preview_renderer=shared_preview
         )

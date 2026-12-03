@@ -13,6 +13,7 @@ from vishwakarma.exceptions import VishwakarmaError
 from vishwakarma.models import (
     AnimationMode,
     AnimationSpec,
+    ExportFormat,
     GenerationSpec,
     PivotMode,
     PostProcessSpec,
@@ -26,11 +27,11 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
     {
         "name": "generate_3d_asset",
         "description": (
-            "Generate a game-ready 3D .glb asset (+ .meta.json sidecar + 4-view .preview.png "
-            "contact sheet) locally from a 2D reference image using Hunyuan3D 2.0 + Paint 2.0. "
+            "Generate game-ready 3D .fbx + .glb assets (+ .meta.json sidecar + 4-view .preview.png "
+            "contact sheet) locally from a 2D reference image. "
             "Automatically removes background, decimates to game polygon budget, normalizes PBR "
-            "metallic/roughness for Three.js & Unity, snaps pivot to bottom-center (0,0,0), "
-            "scales to real-world meters, and frees GPU VRAM afterward."
+            "metallic/roughness, embeds PNG textures for Unity ModelImporter (.fbx) & Three.js (.glb), "
+            "snaps pivot to bottom-center (0,0,0), scales to real-world meters, and frees GPU VRAM afterward."
         ),
         "inputSchema": {
             "type": "object",
@@ -45,7 +46,13 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
                 },
                 "output_dir": {
                     "type": "string",
-                    "description": "Destination directory for .glb, .meta.json, and .preview.png (e.g. '<game>/public/models').",
+                    "description": "Destination directory for .fbx, .glb, .meta.json, and .preview.png.",
+                },
+                "export_format": {
+                    "type": "string",
+                    "enum": ["both", "fbx", "glb"],
+                    "default": "both",
+                    "description": "Output 3D format(s): 'both' (.fbx + .glb, default), 'fbx' (Unity .fbx only), or 'glb' (.glb only).",
                 },
                 "preset": {
                     "type": "string",
@@ -135,8 +142,8 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
     {
         "name": "postprocess_3d_asset",
         "description": (
-            "Fast (<3s, no GPU regeneration) transform of an existing .glb file: rotate yaw/pitch/roll "
-            "(e.g. yaw_degrees=90 when preview shows front pointing along +X/-X instead of +Z), "
+            "Fast (<3s, no GPU regeneration) transform of an existing .glb file, outputting .fbx + .glb by default: "
+            "rotate yaw/pitch/roll (e.g. yaw_degrees=90 when preview shows front pointing along +X/-X instead of +Z), "
             "re-scale to meters, snap pivot, decimate triangles, fix PBR metallic/roughness, "
             "and re-render the 4-view .preview.png + .meta.json."
         ),
@@ -154,6 +161,12 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
                 "output_dir": {
                     "type": "string",
                     "description": "Output directory (can match source directory to overwrite cleanly).",
+                },
+                "export_format": {
+                    "type": "string",
+                    "enum": ["both", "fbx", "glb"],
+                    "default": "both",
+                    "description": "Output 3D format(s): 'both' (.fbx + .glb, default), 'fbx' (Unity .fbx only), or 'glb' (.glb only).",
                 },
                 "target_size_meters": {
                     "type": "number",
@@ -219,13 +232,12 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
     {
         "name": "animate_3d_asset",
         "description": (
-            "Rig and animate a static .glb locally (~1-8s, <1 GB VRAM), outputting a multi-clip animated .glb, "
-            "a labeled <name>.anim.png frame-progression contact sheet for visual QA, <name>.preview.png, "
-            "and <name>.meta.json v1.1 (with animation_clips, estimated_stride_m, and rig.sockets). "
-            "Use mode='humanoid' for bipeds (Make-It-Animatable neural auto-rigging + 46 CC0 Quaternius clips "
-            "across platformer, RPG, shooter, adventure, brawler, stealth, and RTS genres). "
-            "Use mode='custom_dsl' (after calling render_rig_blueprint) to compile a declarative JSON skeleton & "
-            "keyframe/wave animation spec for quadrupeds, birds/flyers, arachnids, serpents, vehicles, or hinged props."
+            "Rig (or rig + animate) a static .glb locally (~1-8s, <1 GB VRAM), outputting .fbx + .glb by default. "
+            "Use mode='humanoid_rig' (RECOMMENDED for Unity) to auto-rig a biped via Make-It-Animatable into a clean "
+            "Unity Mecanim Humanoid T-pose .fbx (22/52 Mixamo bones, FBX_SCALE_UNITS, no leaf bones, embedded PNG textures, "
+            "ZERO baked clips) ready for shared AnimatorControllers and com.unity.animation.rigging weapon IK. "
+            "Use mode='humanoid' to also retarget CC0 Quaternius clips (useful for Three.js). "
+            "Use mode='custom_dsl' (after render_rig_blueprint) for custom non-humanoid skeletons."
         ),
         "inputSchema": {
             "type": "object",
@@ -236,9 +248,18 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
                 },
                 "mode": {
                     "type": "string",
-                    "enum": ["humanoid", "custom_dsl"],
+                    "enum": ["humanoid_rig", "humanoid", "custom_dsl"],
                     "default": "humanoid",
-                    "description": "'humanoid' for neural Mixamo rigging + CC0 retargeting; 'custom_dsl' for arbitrary skeletons.",
+                    "description": (
+                        "'humanoid_rig' for Unity Mecanim Humanoid T-pose .fbx with zero baked clips; "
+                        "'humanoid' for neural Mixamo rigging + CC0 clips; 'custom_dsl' for arbitrary skeletons."
+                    ),
+                },
+                "export_format": {
+                    "type": "string",
+                    "enum": ["both", "fbx", "glb"],
+                    "default": "both",
+                    "description": "Output 3D format(s): 'both' (.fbx + .glb, default), 'fbx' (Unity .fbx only), or 'glb' (.glb only).",
                 },
                 "asset_name": {
                     "type": "string",
@@ -246,7 +267,7 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
                 },
                 "output_dir": {
                     "type": "string",
-                    "description": "Destination directory for animated .glb, .anim.png, and .meta.json (defaults to GLB directory).",
+                    "description": "Destination directory for .fbx, .glb, .preview.png, and .meta.json (defaults to GLB directory).",
                 },
                 "clip_preset": {
                     "type": "string",
@@ -282,7 +303,7 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
                 "target_size_meters": {
                     "type": "number",
                     "default": 0.0,
-                    "description": "Optional height override in meters for humanoid mode (0 preserves the input GLB's exact height).",
+                    "description": "Optional height override in meters for humanoid/humanoid_rig mode (0 preserves the input GLB's exact height).",
                 },
                 "include_fingers": {
                     "type": "boolean",
@@ -297,7 +318,7 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
                 "render_preview": {
                     "type": "boolean",
                     "default": True,
-                    "description": "Render <name>.anim.png multi-clip contact sheet for visual inspection.",
+                    "description": "Render contact sheet previews for visual inspection.",
                 },
             },
             "required": ["glb_path"],
@@ -618,6 +639,7 @@ class VishwakarmaMcpServer:
             yaw_degrees=float(args.get("yaw_degrees", 0.0)),
             metallic_factor=float(args.get("metallic_factor", 0.0)),
             roughness_factor=float(args.get("roughness_factor", 0.8)),
+            export_format=ExportFormat(str(args.get("export_format", "both"))),
         )
         gen_spec = GenerationSpec(
             image_path=image_path,
@@ -658,6 +680,7 @@ class VishwakarmaMcpServer:
             metallic_factor=float(args.get("metallic_factor", 0.0)),
             roughness_factor=float(args.get("roughness_factor", 0.8)),
             double_sided=bool(args.get("double_sided", False)),
+            export_format=ExportFormat(str(args.get("export_format", "both"))),
         )
         return self.service.postprocess_asset(
             source_glb_path=source_glb,
@@ -708,6 +731,7 @@ class VishwakarmaMcpServer:
             include_fingers=bool(args.get("include_fingers", False)),
             lock_root_xz=bool(args.get("lock_root_xz", False)),
             render_preview=bool(args.get("render_preview", True)),
+            export_format=ExportFormat(str(args.get("export_format", "both"))),
         )
         return self.service.animate_asset(spec).to_dict()
 

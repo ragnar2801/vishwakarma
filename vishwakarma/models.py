@@ -37,9 +37,18 @@ class ScaleAxis(str, Enum):
     MAX_DIM = "max"
 
 
+class ExportFormat(str, Enum):
+    """Output 3D container format(s) emitted by Vishwakarma."""
+
+    BOTH = "both"
+    FBX = "fbx"
+    GLB = "glb"
+
+
 class AnimationMode(str, Enum):
     """Supported local rigging & animation tracks."""
 
+    HUMANOID_RIG = "humanoid_rig"
     HUMANOID = "humanoid"
     CUSTOM_DSL = "custom_dsl"
 
@@ -166,7 +175,7 @@ class GenerationSpec:
 
 @dataclass(frozen=True)
 class PostProcessSpec:
-    """Deterministic post-processing specification for game-ready GLB assets."""
+    """Deterministic post-processing specification for game-ready FBX & GLB assets."""
 
     target_faces: int | None = 5000
     target_size_meters: float | None = 1.0
@@ -180,6 +189,7 @@ class PostProcessSpec:
     double_sided: bool = False
     render_preview: bool = True
     preview_tile_size: int = 384
+    export_format: ExportFormat = ExportFormat.BOTH
 
     def validate(self) -> None:
         if self.target_faces is not None and self.target_faces < 100:
@@ -227,8 +237,8 @@ class AssetMetadata:
 
     schema_version: str
     name: str
-    glb_file: str
-    glb_path: str
+    glb_file: str | None
+    glb_path: str | None
     meta_file: str
     meta_path: str
     preview_file: str | None
@@ -246,6 +256,10 @@ class AssetMetadata:
     animations: list[str]
     engine_integration: dict[str, Any]
     provenance: dict[str, Any]
+    fbx_file: str | None = None
+    fbx_path: str | None = None
+    fbx_size_bytes: int | None = None
+    export_format: str = "both"
     anim_preview_file: str | None = None
     anim_preview_path: str | None = None
     animation_clips: list[dict[str, Any]] = field(default_factory=list)
@@ -259,14 +273,17 @@ class AssetMetadata:
 class PipelineResult:
     """Final result returned by asset generation or post-processing operations."""
 
-    glb_path: Path
+    glb_path: Path | None
     meta_path: Path
     preview_path: Path | None
     metadata: AssetMetadata
+    fbx_path: Path | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "glb_path": str(self.glb_path),
+            "export_format": self.metadata.export_format,
+            "fbx_path": str(self.fbx_path) if self.fbx_path else None,
+            "glb_path": str(self.glb_path) if self.glb_path else None,
             "meta_path": str(self.meta_path),
             "preview_path": str(self.preview_path) if self.preview_path else None,
             "metadata": self.metadata.to_dict(),
@@ -275,7 +292,7 @@ class PipelineResult:
 
 @dataclass(frozen=True)
 class AnimationSpec:
-    """Specification for local rigging and multi-clip animation of a 3D asset."""
+    """Specification for local rigging and optional multi-clip animation of a 3D asset."""
 
     glb_path: Path
     output_dir: Path
@@ -289,6 +306,7 @@ class AnimationSpec:
     include_fingers: bool = False
     lock_root_xz: bool = False
     render_preview: bool = True
+    export_format: ExportFormat = ExportFormat.BOTH
 
     def validate(self) -> None:
         if not self.glb_path.exists() or not self.glb_path.is_file():
@@ -328,16 +346,19 @@ class BlueprintResult:
 class AnimationResult:
     """Final result returned by humanoid auto-rigging or custom DSL compilation."""
 
-    glb_path: Path
+    glb_path: Path | None
     meta_path: Path
     anim_preview_path: Path | None
     preview_path: Path | None
     metadata: AssetMetadata
     diagnostics: dict[str, Any] = field(default_factory=dict)
+    fbx_path: Path | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "glb_path": str(self.glb_path),
+            "export_format": self.metadata.export_format,
+            "fbx_path": str(self.fbx_path) if self.fbx_path else None,
+            "glb_path": str(self.glb_path) if self.glb_path else None,
             "meta_path": str(self.meta_path),
             "anim_preview_path": str(self.anim_preview_path) if self.anim_preview_path else None,
             "preview_path": str(self.preview_path) if self.preview_path else None,

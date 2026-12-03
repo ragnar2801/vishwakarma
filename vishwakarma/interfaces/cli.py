@@ -12,6 +12,7 @@ from vishwakarma.exceptions import VishwakarmaError
 from vishwakarma.models import (
     AnimationMode,
     AnimationSpec,
+    ExportFormat,
     GenerationSpec,
     PivotMode,
     PostProcessSpec,
@@ -23,6 +24,12 @@ from vishwakarma.services.asset_service import AssetService
 
 
 def _add_postprocess_flags(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--format",
+        choices=[f.value for f in ExportFormat],
+        default=ExportFormat.BOTH.value,
+        help="Output 3D format(s): 'both' (.fbx + .glb, default), 'fbx' (Unity .fbx only), or 'glb' (.glb only).",
+    )
     parser.add_argument(
         "--size",
         type=float,
@@ -39,7 +46,7 @@ def _add_postprocess_flags(parser: argparse.ArgumentParser) -> None:
         "--pivot",
         choices=[p.value for p in PivotMode],
         default=PivotMode.BOTTOM_CENTER.value,
-        help="Origin placement in exported GLB (default: bottom-center so y=0 sits on floor).",
+        help="Origin placement in exported mesh (default: bottom-center so y=0 sits on floor).",
     )
     parser.add_argument(
         "--target-faces",
@@ -104,20 +111,21 @@ def _build_post_spec_from_args(args: argparse.Namespace) -> PostProcessSpec:
         roughness_factor=float(args.roughness),
         double_sided=bool(args.double_sided),
         render_preview=not bool(args.no_preview),
+        export_format=ExportFormat(args.format),
     )
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="vishwakarma",
-        description="Local Image-to-3D game asset pipeline for Three.js & Unity.",
+        description="Local Image-to-3D game asset pipeline for Unity (.fbx) & Three.js (.glb).",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
     # 1. generate
     gen = sub.add_parser(
         "generate",
-        help="Generate a game-ready .glb + .preview.png + .meta.json from an input image.",
+        help="Generate game-ready .fbx + .glb + .preview.png + .meta.json from an input image.",
     )
     gen.add_argument(
         "--image",
@@ -231,17 +239,58 @@ def build_parser() -> argparse.ArgumentParser:
         help="Skip rendering the 4-view .preview.png contact sheet.",
     )
 
-    # 4. animate
+    # 4. rig (Unity Mecanim Humanoid T-Pose auto-rigging with zero baked clips)
+    rig_cmd = sub.add_parser(
+        "rig",
+        help="Auto-rig a humanoid .glb into a clean T-pose .fbx + .glb (zero baked clips) for Unity Mecanim Humanoid & Animation Rigging.",
+    )
+    rig_cmd.add_argument("--glb", required=True, type=Path, help="Path to source static .glb file.")
+    rig_cmd.add_argument("--name", help="Output asset stem (defaults to input GLB stem).")
+    rig_cmd.add_argument(
+        "--out",
+        type=Path,
+        help="Output directory (defaults to input GLB parent folder).",
+    )
+    rig_cmd.add_argument(
+        "--format",
+        choices=[f.value for f in ExportFormat],
+        default=ExportFormat.BOTH.value,
+        help="Output 3D format(s): 'both' (.fbx + .glb, default), 'fbx' (Unity .fbx only), or 'glb' (.glb only).",
+    )
+    rig_cmd.add_argument(
+        "--size",
+        type=float,
+        default=0.0,
+        help="Optional height override in meters (default: 0 preserves current GLB height).",
+    )
+    rig_cmd.add_argument(
+        "--fingers",
+        action="store_true",
+        help="Retain all 52 Mixamo body+finger bones instead of default 22-bone merged-hand game rig.",
+    )
+    rig_cmd.add_argument(
+        "--no-preview",
+        action="store_true",
+        help="Skip rendering <name>.preview.png contact sheet.",
+    )
+
+    # 4b. animate
     anim = sub.add_parser(
         "animate",
-        help="Rig and animate a .glb locally via humanoid (MIA + 46 CC0 clips) or custom_dsl (JSON rig/wave spec).",
+        help="Rig (humanoid_rig T-pose) or rig+animate (humanoid / custom_dsl) a .glb locally, emitting .fbx + .glb.",
     )
     anim.add_argument("--glb", required=True, type=Path, help="Path to source .glb file.")
     anim.add_argument(
         "--mode",
         choices=[m.value for m in AnimationMode],
         default=AnimationMode.HUMANOID.value,
-        help="Rigging & animation mode (default: humanoid).",
+        help="Rigging & animation mode: humanoid_rig (Unity T-pose, no clips), humanoid (MIA + CC0 clips), or custom_dsl.",
+    )
+    anim.add_argument(
+        "--format",
+        choices=[f.value for f in ExportFormat],
+        default=ExportFormat.BOTH.value,
+        help="Output 3D format(s): 'both' (.fbx + .glb, default), 'fbx' (Unity .fbx only), or 'glb' (.glb only).",
     )
     anim.add_argument(
         "--clip-preset",
@@ -422,6 +471,23 @@ def main(argv: Sequence[str] | None = None) -> int:
                 render_preview=not bool(args.no_preview),
             ).to_dict()
 
+        elif args.command == "rig":
+            source_glb = args.glb.resolve()
+            asset_name = sanitize_asset_name(args.name or source_glb.stem)
+            out_dir = (args.out or source_glb.parent).resolve()
+            target_size = None if args.size <= 0 else float(args.size)
+            anim_spec = AnimationSpec(
+                glb_path=source_glb,
+                output_dir=out_dir,
+                asset_name=asset_name,
+                mode=AnimationMode.HUMANOID_RIG,
+                target_size_meters=target_size,
+                include_fingers=bool(args.fingers),
+                render_preview=not bool(args.no_preview),
+                export_format=ExportFormat(args.format),
+            )
+            payload = service.animate_asset(anim_spec).to_dict()
+
         elif args.command == "animate":
             source_glb = args.glb.resolve()
             asset_name = sanitize_asset_name(args.name or source_glb.stem)
@@ -439,6 +505,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 include_fingers=bool(args.fingers),
                 lock_root_xz=bool(args.lock_root_xz),
                 render_preview=not bool(args.no_preview),
+                export_format=ExportFormat(args.format),
             )
             payload = service.animate_asset(anim_spec).to_dict()
 

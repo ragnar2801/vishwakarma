@@ -40,7 +40,7 @@ from vishwakarma.models import sanitize_asset_name
 from vishwakarma.services.asset_service import AssetService
 
 _SAFE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
-_ALLOWED_UPLOAD_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".glb"}
+_ALLOWED_UPLOAD_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".glb", ".fbx"}
 _MAX_UPLOAD_BYTES = 64 * 1024 * 1024  # 64 MB
 
 
@@ -122,7 +122,7 @@ def _build_remote_tools_manifest() -> list[dict[str, Any]]:
             "name": "list_remote_assets",
             "description": (
                 "List remote asset workspaces stored on the GPU PC along with their asset_id "
-                "and direct artifact download URLs (.glb, .meta.json, .preview.png, .anim.png, .blueprint.png)."
+                "and direct artifact download URLs (.fbx, .glb, .meta.json, .preview.png, .anim.png, .blueprint.png)."
             ),
             "inputSchema": {
                 "type": "object",
@@ -285,7 +285,9 @@ class RemoteAssetRegistry:
                 continue
             url = f"{base}/artifacts/{quote(asset_id)}/{quote(item.name)}"
             artifacts[item.name] = url
-            if item.name.endswith(".glb"):
+            if item.name.endswith(".fbx"):
+                artifacts["fbx"] = url
+            elif item.name.endswith(".glb"):
                 artifacts["glb"] = url
             elif item.name.endswith(".meta.json"):
                 artifacts["meta_json"] = url
@@ -620,7 +622,9 @@ class RemoteVishwakarmaMcpServer:
         preview_path: Path | None = None
         if record.get("status") == "succeeded" and isinstance(record.get("result"), dict):
             res = record["result"]
-            asset_id = self.registry.infer_asset_id_for_path(res.get("glb_path"))
+            asset_id = self.registry.infer_asset_id_for_path(
+                res.get("glb_path") or res.get("fbx_path") or res.get("meta_path")
+            )
             if asset_id:
                 enriched, preview_path = self._attach_artifact_urls(
                     res, asset_id, public_base_url, "preview_path"

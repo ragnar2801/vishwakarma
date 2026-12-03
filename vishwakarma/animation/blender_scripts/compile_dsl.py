@@ -13,6 +13,12 @@ import bpy
 from mathutils import Euler, Matrix, Vector
 import numpy as np
 
+_SCRIPT_DIR = Path(__file__).resolve().parent
+if str(_SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPT_DIR))
+
+from fbx_common import export_unity_fbx  # noqa: E402
+
 # Orthogonal basis mapping glTF (+X right, +Y up, +Z fwd) -> Blender (+X right, -Y fwd, +Z up)
 C_GLTF_TO_BL = Matrix(
     (
@@ -241,6 +247,9 @@ def _build_and_export_dsl(cfg: dict) -> dict:
     t0 = time.perf_counter()
     glb_path = Path(cfg["orig_glb"])
     out_glb = Path(cfg["out_glb"])
+    out_fbx = Path(cfg["out_fbx"]) if cfg.get("out_fbx") else None
+    tex_dir = Path(cfg["tex_dir"]) if cfg.get("tex_dir") else (out_glb.parent / "_fbx_tex")
+    asset_name = str(cfg.get("asset_name") or (out_fbx.stem if out_fbx else out_glb.stem))
     spec: dict = cfg["dsl_spec"]
     fps = int(spec.get("fps", 30))
     skinning_mode = str(spec.get("skinning", "auto")).strip().lower()
@@ -487,6 +496,15 @@ def _build_and_export_dsl(cfg: dict) -> dict:
         export_kwargs["export_animation_mode"] = "NLA_TRACKS"
     bpy.ops.export_scene.gltf(**export_kwargs)
 
+    fbx_stats: dict = {}
+    if out_fbx is not None:
+        fbx_stats = export_unity_fbx(
+            out_fbx,
+            tex_dir=tex_dir,
+            asset_name=asset_name,
+            bake_anim=True,
+        )
+
     sockets = dict(spec.get("sockets") or {})
     if not sockets:
         for cand_key, tokens in (
@@ -508,6 +526,7 @@ def _build_and_export_dsl(cfg: dict) -> dict:
         "sockets": sockets,
         "build_and_export_seconds": round(time.perf_counter() - t0, 3),
         "exported_glb_size_bytes": out_glb.stat().st_size,
+        **fbx_stats,
         "clips": clip_reports,
     }
 
@@ -530,7 +549,12 @@ def _render_verification_frames(out_glb: Path, frames_dir: Path, report: dict, m
     center_z = float((bmin[2] + bmax[2]) * 0.52)
 
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE"
+    eevee_ids = {item.identifier for item in scene.render.bl_rna.properties["engine"].enum_items}
+    scene.render.engine = (
+        "BLENDER_EEVEE"
+        if "BLENDER_EEVEE" in eevee_ids
+        else ("BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in eevee_ids else "BLENDER_WORKBENCH")
+    )
     scene.render.resolution_x = 380
     scene.render.resolution_y = 340
     scene.render.film_transparent = False

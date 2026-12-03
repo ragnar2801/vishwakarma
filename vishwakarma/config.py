@@ -232,8 +232,9 @@ class BackendPaths:
         if self.blender_exe is not None and self.blender_exe.is_file():
             return self.blender_exe
         raise ConfigurationError(
-            "Headless Blender (4.2+ or 5.x) was not found on this machine. "
-            "Install Blender or set the VISHWAKARMA_BLENDER_EXE environment variable.",
+            "Headless Blender (4.0+ or 5.x) was not found on this machine. "
+            "Install Blender, set the VISHWAKARMA_BLENDER_EXE environment variable, "
+            "or pass --format glb (export_format='glb') for GLB-only output.",
             details={"searched_env": "VISHWAKARMA_BLENDER_EXE"},
         )
 
