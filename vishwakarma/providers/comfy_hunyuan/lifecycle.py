@@ -207,6 +207,10 @@ class ComfyServerLifecycle:
             return flags
         if dev_mode == "directml" or (dev_mode == "auto" and detected == "directml"):
             flags.append("--directml")
+        if detected == "rocm":
+            # ComfyUI picks fp16 for the TRELLIS.2 VAEs on ROCm; dense meshes decode NaN vertices
+            # (fp16 and bf16 both), leaving an empty mesh -> ApplyTextureToMesh crash.
+            flags.append("--fp32-vae")
 
         # 2. VRAM tier selection
         vram_mode = server.vram_mode

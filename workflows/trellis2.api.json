@@ -23,7 +23,7 @@
     }
   },
   "4": {
-    "class_type": "ModelSamplingAuraFlow",
+    "class_type": "ModelSamplingSD3",
     "inputs": {
       "model": ["3", 0],
       "shift": 3.0
@@ -138,14 +138,32 @@
       "shape_subdivides": ["13", 1]
     }
   },
+  "23": {
+    "class_type": "RemeshMesh",
+    "inputs": {
+      "mesh": ["13", 0],
+      "resolution": 768,
+      "sign_mode": "solid",
+      "sign_mode.fill": 20.0,
+      "sign_mode.qef": false,
+      "band": 1.0,
+      "project_back": 0.0,
+      "fix_poles": false,
+      "smooth_iters": 20,
+      "drop_small_components": 0.01,
+      "precluster_max_verts": 20000000
+    }
+  },
   "17": {
     "class_type": "DecimateMesh",
     "inputs": {
-      "mesh": ["13", 0],
+      "mesh": ["23", 0],
       "target_face_count": "$target_faces",
-      "placement_mode": {
-        "placement_mode": "midpoint"
-      }
+      "placement_mode": "qem",
+      "placement_mode.line_quadric_weight": 0.0,
+      "placement_mode.feature_edge_quadric_weight": 0.0,
+      "placement_mode.feature_edge_min_dihedral_deg": 30.0,
+      "placement_mode.clamp_v_to_edge": true
     }
   },
   "18": {
