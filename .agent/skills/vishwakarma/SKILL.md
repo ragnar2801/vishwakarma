@@ -1,14 +1,14 @@
 ---
 name: vishwakarma
-description: Agentic 2D-to-3D ComfyUI orchestrator, auto-rigger, and animation pipeline (TRELLIS.2, Hunyuan3D 2.0/2.1/Turbo/Mini, SF3D, custom ComfyUI workflows + Make-It-Animatable + Headless Blender DSL) producing normalized static or multi-clip animated .glb meshes, .preview.png / .anim.png QA sheets, and .meta.json manifests for Three.js and Unity. Use whenever generating, rigging, animating, inspecting, rescaling, rotating, or integrating 3D game models.
+description: Agentic 2D-to-3D ComfyUI orchestrator, auto-rigger, and animation pipeline (TRELLIS.2, Hunyuan3D 2.0/2.1/Turbo/Mini, SF3D, custom ComfyUI workflows + Make-It-Animatable + Headless Blender) producing normalized static, Unity Mecanim Humanoid T-pose, or multi-clip animated .fbx + .glb meshes, .preview.png / .anim.png QA sheets, and .meta.json manifests for Unity and Three.js. Use whenever generating, rigging, animating, inspecting, rescaling, rotating, or integrating 3D game models.
 ---
 
-# Vishwakarma — Agentic 2D-to-3D Game Asset & Animation Skill
+# Vishwakarma — Agentic 2D-to-3D Game Asset & Rigging Skill (`.fbx` + `.glb`)
 
-`Vishwakarma` orchestrates **any local or external ComfyUI installation** (`trellis2`, `trellis2-int8`, `hunyuan3d-2.1`, `hunyuan3d-2.0` / `turbo` / `mini`, `sf3d`, `tripo-api`, or custom `workflows/*.json`) to convert 2D concept images into normalized, game-ready glTF 2.0 `.glb` assets—and rigs and animates both **humanoids** and **arbitrary non-humanoid creatures, vehicles, and props** via Make-It-Animatable + Headless Blender.
+`Vishwakarma` orchestrates **any local or external ComfyUI installation** (`trellis2`, `trellis2-int8`, `hunyuan3d-2.1`, `hunyuan3d-2.0` / `turbo` / `mini`, `sf3d`, `tripo-api`, or custom `workflows/*.json`) to convert 2D concept images into normalized, game-ready **`.fbx` (Unity native `ModelImporter`) + `.glb` (Three.js)** assets by default (`export_format="both"`), and auto-rigs **humanoids** (`mode="humanoid_rig"` T-pose with zero baked clips for Unity Mecanim, or `mode="humanoid"` with CC0 clips) and **non-humanoid creatures/props** (`mode="custom_dsl"`).
 
 * Setup on a new PC: see `SETUP.md` (`.\setup-pc.ps1`)
-* CLI entrypoint (local PC): `vishwakarma.cmd`
+* CLI entrypoint (local PC): `vishwakarma.cmd` (`generate`, `postprocess`, `rig`, `animate`, `blueprint`, `inspect`, `clips`, `models`, `server`)
 * MCP server tools: `generate_3d_asset`, `postprocess_3d_asset`, `inspect_3d_asset`, `animate_3d_asset`, `render_rig_blueprint`, `list_animation_clips`, `check_generation_job`, `manage_backend_server`, `manage_models` *(plus `list_remote_assets` in Remote Mode)*
 
 ---
@@ -29,8 +29,11 @@ Vishwakarma supports **two modes** using the exact same MCP tool names:
   2. **Async Polling (avoids 100s tunnel timeouts):** Remote `generate_3d_asset` defaults to `async_mode=true` and returns `{ job_id, asset_id }`. Poll `check_generation_job(job_id=...)` every `10–15s` until `status == "succeeded"`.
   3. **Visual QA (Built-in):** Completed `check_generation_job`, `postprocess_3d_asset`, `render_rig_blueprint`, and `animate_3d_asset` calls return the `.preview.png` / `.blueprint.png` / `.anim.png` directly as an inline MCP image block—inspect it immediately!
   4. **Chain Follow-up Tools via `asset_id`:** Pass `asset_id="..."` (instead of `glb_path`) to `postprocess_3d_asset`, `render_rig_blueprint`, `animate_3d_asset`, and `inspect_3d_asset`.
-  5. **Download Final Game Assets into Your Workspace:** Each response includes `artifacts.glb` and `artifacts.meta_json` HTTPS URLs. Download them straight into your game's `public/models/` folder using:
+  5. **Download Final Game Assets into Your Workspace:** Each response includes `artifacts.fbx` (for Unity `Assets/`), `artifacts.glb` (for Three.js `public/models/`), and `artifacts.meta_json` HTTPS URLs:
      ```bash
+     # Unity project (.fbx):
+     curl -fL -H "Authorization: Bearer <token>" "<artifacts.fbx>" -o "Assets/Art/Models/<name>.fbx"
+     # Three.js project (.glb):
      curl -fL -H "Authorization: Bearer <token>" "<artifacts.glb>" -o "public/models/<name>.glb"
      curl -fL -H "Authorization: Bearer <token>" "<artifacts.meta_json>" -o "public/models/<name>.meta.json"
      ```
@@ -46,13 +49,13 @@ Vishwakarma supports **two modes** using the exact same MCP tool names:
 * **Plain solid white or neutral light background**, clear 3D form shading, **no ground cast shadows, no text/logos, no floor pedestals, and no background scenery**.
 * Keep `remove_background=true` (`rembg` runs on CPU using `0 MB` VRAM).
 
-### B. Humanoids / Bipeds (`animate_3d_asset` with `mode="humanoid"`)
+### B. Humanoids / Bipeds (`mode="humanoid_rig"` for Unity, or `mode="humanoid"` for Three.js)
 * **Symmetric A-Pose Facing Straight Forward (`0°` toward camera / `+Z`):**
   * Arms angled **`35°–45°` away from the torso** with open, relaxed hands and clear air space under the armpits and between hands and thighs.
   * Legs straight and **shoulder-width apart (`15°–20°`)** with a clear gap between thighs, knees, and ankles; both soles planted flat on the same horizontal ground plane.
 * **Silhouette Hygiene (Prevent Fused Geometry):**
   * **NO floor-length robes, cloaks, or trenchcoats** that bridge the gap between left and right legs (use tunics, armor plates, jackets, or short waist capes).
-  * **NEVER hold 2-handed rifles/greatswords across the chest or long staffs/spears touching the floor** in the character concept—Hunyuan3D will fuse the weapon into the torso or floor! Instead, generate the character **unarmed in A-pose**, generate weapons/shields/tools as **separate static `.glb` assets**, and attach them in-engine to `meta.rig.sockets.hand_r`, `hand_l`, or `back`.
+  * **NEVER hold 2-handed rifles/greatswords across the chest or long staffs/spears touching the floor** in the character concept—Hunyuan3D will fuse the weapon into the torso or floor! Instead, generate the character **unarmed in A-pose**, generate weapons/shields/tools as **separate static `.fbx`/`.glb` assets**, and bind hands at runtime (e.g. Unity `com.unity.animation.rigging` `TwoBoneIKConstraint` targeting empty `RightHandGrip` / `LeftHandGrip` transforms on the gun prefab).
 
 ### C. Quadrupeds, Flyers, Creatures, Vehicles & Hinged Props (`mode="custom_dsl"`)
 * **Limb / Part Separation:** Ensure visible air space between all four/six/eight legs, **extended open wings** for birds/dragons/drones (never folded flat against the body), an **uncoiled tail** extending cleanly behind, and distinct wheels/turrets/lids.
@@ -62,14 +65,14 @@ Vishwakarma supports **two modes** using the exact same MCP tool names:
 
 ## 2. End-to-End Agent Workflow
 
-### Step 1: Generate the Normalized Static `.glb`
-Use MCP `generate_3d_asset` (supports `model="trellis2" | "trellis2-int8" | "hunyuan3d-2.1" | "hunyuan3d-2.0" | "hunyuan3d-2.0-turbo" | "hunyuan3d-2.0-mini-turbo" | "sf3d" | "tripo-api"`, `workflow=...`, `async_mode=true` + `check_generation_job`; call `manage_models` to inspect/provision models or `manage_backend_server(action="configure", comfy_dir=...)` to attach to an existing ComfyUI) or CLI (**strictly 1 generation at a time**):
+### Step 1: Generate the Normalized Static `.fbx` + `.glb` (`export_format="both"` default)
+Use MCP `generate_3d_asset` (supports `export_format="both" | "fbx" | "glb"`, `model="trellis2" | "trellis2-int8" | "hunyuan3d-2.1" | "hunyuan3d-2.0" | "hunyuan3d-2.0-turbo" | "hunyuan3d-2.0-mini-turbo" | "sf3d" | "tripo-api"`, `workflow=...`, `async_mode=true` + `check_generation_job`) or CLI (**strictly 1 generation at a time**):
 
 ```powershell
 .\vishwakarma.cmd generate `
   --image "path\to\concept.png" `
   --name "explorer_hero" `
-  --out "path\to\game\public\models" `
+  --out "path\to\output" `
   --preset game_fast `
   --size 1.75 `
   --scale-axis height `
@@ -84,12 +87,12 @@ Use MCP `generate_3d_asset` (supports `model="trellis2" | "trellis2-int8" | "hun
 
 * Confirm the **`FRONT (+Z)`** panel shows the true front (face/chest/nose/bumper) of the model.
 * Hunyuan3D maps the camera-facing angle of the 2D image to `+Z`. If a creature, vehicle, or weapon was drawn from a `3/4` or side profile, `FRONT (+Z)` will look diagonal or sideways.
-* **Never regenerate on GPU to fix rotation, scale, or shininess.** Run `postprocess_3d_asset` / `postprocess` (`~2s`, `0 MB` VRAM)—**mandatory before rigging so skeletons align with `+Z` forward and `+X`/-`X` symmetry**:
+* **Never regenerate on GPU to fix rotation, scale, or shininess.** Run `postprocess_3d_asset` / `postprocess` (`~2s`, `0 MB` VRAM)—**mandatory before rigging so skeletons align with `+Z` forward and `+X`/-`X` symmetry** (re-emits updated `.fbx` + `.glb` automatically):
 
 ```powershell
-C:\Users\ragnar\Downloads\Projects\GameDesign\vishwakarma\vishwakarma.cmd postprocess `
-  --glb "path\to\game\public\models\adventure_fox.glb" `
-  --out "path\to\game\public\models" `
+.\vishwakarma.cmd postprocess `
+  --glb "path\to\output\adventure_fox.glb" `
+  --out "path\to\output" `
   --name "adventure_fox" `
   --yaw 35 `
   --size 0.65 `
@@ -101,15 +104,20 @@ C:\Users\ragnar\Downloads\Projects\GameDesign\vishwakarma\vishwakarma.cmd postpr
 
 ---
 
-### Step 3A: Rig & Animate Humanoids (`mode="humanoid"`)
-For any bipedal character (knights, soldiers, sci-fi heroes, zombies, goblins, stylized mascots, NPCs), run `animate_3d_asset(mode="humanoid")` (`~6–9s` total, `<1 GB` VRAM). Under the hood, `Make-It-Animatable` predicts joints, skin weights, and T-pose normalization, then headless Blender retargets clips from the **46-clip CC0 Quaternius Universal Animation Library**.
+### Step 3A: Rig Humanoids (`mode="humanoid_rig"` for Unity T-Pose, or `mode="humanoid"` for Baked Clips)
+
+* **For Unity (`mode="humanoid_rig"` / `vishwakarma rig` — RECOMMENDED):** Auto-rigs the biped via `Make-It-Animatable` into a strict **Unity Mecanim `Humanoid` T-pose `.fbx`** (`FBX_SCALE_UNITS`, `-Z` forward / `Y` up, 22 or 52 `mixamorig:` bones, zero `_end` leaf bones, embedded `<name>_BaseColor.png` texture, and **zero** baked clips). Drop `<name>.fbx` into Unity (`Animation Type = Humanoid`, `Bake Axis Conversion = true`), drive locomotion from a single shared Humanoid animation library, and handle weapons/aiming procedurally at runtime via `com.unity.animation.rigging` (`RigBuilder` + `TwoBoneIKConstraint` + `MultiAimConstraint`).
+* **For Three.js / Self-Contained Clips (`mode="humanoid"`):** Also retargets clips from the **46-clip CC0 Quaternius Universal Animation Library** into `.glb` + `.fbx`.
 
 ```powershell
-# List all 46 available clips, 9 genre presets, and 8 standard bone sockets
-C:\Users\ragnar\Downloads\Projects\GameDesign\vishwakarma\vishwakarma.cmd clips
+# Unity Recommended: Clean T-pose Mixamo Humanoid .fbx + .glb (zero baked clips, ~4s)
+.\vishwakarma.cmd rig `
+  --glb "path\to\output\explorer_hero.glb" `
+  --out "path\to\unity\Assets\Art\Characters" `
+  --name "explorer_hero"
 
-# Rig & retarget an Action-RPG clip bundle onto explorer_hero.glb
-C:\Users\ragnar\Downloads\Projects\GameDesign\vishwakarma\vishwakarma.cmd animate `
+# Three.js / Multi-Clip Bundle: Rig + retarget an Action-RPG clip preset
+.\vishwakarma.cmd animate `
   --glb "path\to\game\public\models\explorer_hero.glb" `
   --mode humanoid `
   --clip-preset action_rpg `

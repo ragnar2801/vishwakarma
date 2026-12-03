@@ -105,6 +105,7 @@ function Update-RemoteActivity {
     }
     # Files arriving from / produced for the remote user.
     Update-NewFiles (Join-Path $script:RaRemote "uploads") "*" "FILE IN  " "Cyan"
+    Update-NewFiles (Join-Path $script:RaRemote "assets") "*.fbx" "RESULT   " "Green" -Recurse
     Update-NewFiles (Join-Path $script:RaRemote "assets") "*.glb" "RESULT   " "Green" -Recurse
     $script:RaPrimed = $true
     Update-GpuState

@@ -14,6 +14,7 @@ import uuid
 from vishwakarma.config import AppSettings
 from vishwakarma.exceptions import JobNotFoundError
 from vishwakarma.models import (
+    ExportFormat,
     GenerationSpec,
     PivotMode,
     PostProcessSpec,
@@ -146,6 +147,7 @@ class JobStore:
             double_sided=bool(raw_post["double_sided"]),
             render_preview=bool(raw_post["render_preview"]),
             preview_tile_size=int(raw_post["preview_tile_size"]),
+            export_format=ExportFormat(raw_post.get("export_format", "both")),
         )
         return gen_spec, post_spec
 
@@ -172,4 +174,5 @@ class JobStore:
         d = asdict(spec)
         d["scale_axis"] = spec.scale_axis.value
         d["pivot"] = spec.pivot.value
+        d["export_format"] = spec.export_format.value
         return d

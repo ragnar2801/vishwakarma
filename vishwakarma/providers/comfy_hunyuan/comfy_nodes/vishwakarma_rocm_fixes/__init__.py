@@ -28,6 +28,8 @@ def _needs_split(x: torch.Tensor) -> bool:
 
 
 def _install() -> None:
+    if getattr(F.linear, "_vk_rocm_patched", False):
+        return
     orig_linear = F.linear
     orig_matmul = torch.matmul
 
@@ -45,6 +47,8 @@ def _install() -> None:
             return orig_matmul(input, other, out=out) if out is not None else orig_matmul(input, other)
         return torch.cat([orig_matmul(input[i:i + _ROW_CHUNK], other) for i in range(0, input.shape[0], _ROW_CHUNK)])
 
+    linear._vk_rocm_patched = True  # type: ignore[attr-defined]
+    matmul._vk_rocm_patched = True  # type: ignore[attr-defined]
     F.linear = linear
     torch.nn.functional.linear = linear
     torch.matmul = matmul

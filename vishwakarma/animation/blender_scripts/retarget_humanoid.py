@@ -13,6 +13,12 @@ import bpy
 from mathutils import Matrix, Vector
 import numpy as np
 
+_SCRIPT_DIR = Path(__file__).resolve().parent
+if str(_SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPT_DIR))
+
+from fbx_common import export_unity_fbx  # noqa: E402
+
 FINGER_KEYWORDS = ("Thumb", "Index", "Middle", "Ring", "Pinky")
 
 
@@ -157,12 +163,16 @@ def _build_and_retarget(cfg: dict) -> dict:
     orig_glb = Path(cfg["orig_glb"])
     mia_npz = Path(cfg["mia_npz"])
     mixamo_fbx = Path(cfg["mixamo_fbx"])
-    quat_gltf = Path(cfg["quat_gltf"])
+    tpose_only = bool(cfg.get("tpose_only", False))
+    quat_gltf = Path(cfg["quat_gltf"]) if cfg.get("quat_gltf") else None
     out_glb = Path(cfg["out_glb"])
+    out_fbx = Path(cfg["out_fbx"]) if cfg.get("out_fbx") else None
+    tex_dir = Path(cfg["tex_dir"]) if cfg.get("tex_dir") else (out_glb.parent / "_fbx_tex")
+    asset_name = str(cfg.get("asset_name") or (out_fbx.stem if out_fbx else out_glb.stem))
     include_fingers = bool(cfg.get("include_fingers", False))
     lock_root_xz = bool(cfg.get("lock_root_xz", False))
-    bone_map: dict[str, str] = dict(cfg["mixamo_to_quat"])
-    clips_spec: list[dict] = list(cfg["clips"])
+    bone_map: dict[str, str] = dict(cfg.get("mixamo_to_quat") or {})
+    clips_spec: list[dict] = list(cfg.get("clips") or [])
 
     npz = np.load(str(mia_npz), allow_pickle=True)
     mia_verts = npz["mia_verts"]
@@ -346,151 +356,171 @@ def _build_and_retarget(cfg: dict) -> dict:
     for m_obj in input_meshes:
         m_obj.data.validate()
 
-    # Import Quaternius CC0 library and retarget requested clips
-    before_quat = set(bpy.context.scene.objects)
-    before_actions = set(bpy.data.actions)
-    bpy.ops.import_scene.gltf(filepath=str(quat_gltf))
-    quat_objs = list(set(bpy.context.scene.objects) - before_quat)
-    quat_actions = list(set(bpy.data.actions) - before_actions)
-    quat_arm = next(o for o in quat_objs if o.type == "ARMATURE")
-
-    tpose_act = next(a for a in quat_actions if a.name == "A_TPose")
-    _assign_action(quat_arm, tpose_act)
-    bpy.context.scene.frame_set(0)
-    bpy.context.view_layer.update()
-
-    src_ref_rot = {}
-    for mix_name, q_name in bone_map.items():
-        if q_name in quat_arm.pose.bones and mix_name in armature.pose.bones:
-            spb = quat_arm.pose.bones[q_name]
-            src_ref_rot[mix_name] = (quat_arm.matrix_world @ spb.matrix).to_3x3().copy()
-    src_hips_ref_pos = (quat_arm.matrix_world @ quat_arm.pose.bones["DEF-hips"].head).copy()
-
     topo_bones: list[str] = []
+    clip_summaries: list[dict] = []
 
-    def visit_bone(b) -> None:
-        if b.name in src_ref_rot:
+    if tpose_only:
+        def visit_tpose_bone(b) -> None:
             topo_bones.append(b.name)
-        for ch in b.children:
-            visit_bone(ch)
+            for ch in b.children:
+                visit_tpose_bone(ch)
 
-    for root_b in armature.data.bones:
-        if root_b.parent is None:
-            visit_bone(root_b)
+        for root_b in armature.data.bones:
+            if root_b.parent is None:
+                visit_tpose_bone(root_b)
 
-    dst_rest_local = {bn: armature.data.bones[bn].matrix_local.copy() for bn in topo_bones}
-    dst_ref_rot = {bn: armature.data.bones[bn].matrix_local.to_3x3().copy() for bn in topo_bones}
-    dst_parent_rel = {
-        bn: armature.data.bones[bn].parent.matrix_local.inverted() @ armature.data.bones[bn].matrix_local
-        for bn in topo_bones
-        if armature.data.bones[bn].parent is not None
-    }
-    dst_hips_ref_pos = armature.data.bones["mixamorig:Hips"].head_local.copy()
-    hips_scale = dst_hips_ref_pos.z / max(src_hips_ref_pos.z, 1e-4)
-
-    retargeted_actions = []
-    clip_summaries = []
-
-    for cspec in clips_spec:
-        out_clip_name = cspec["output_name"]
-        src_clip_name = cspec["source_name"]
-        is_loop = bool(cspec.get("loop", True))
-
-        src_act = next((a for a in quat_actions if a.name == src_clip_name), None)
-        if src_act is None:
-            raise RuntimeError(f"Clip {src_clip_name!r} not found in Quaternius glTF.")
-
-        _assign_action(quat_arm, src_act)
-        f_start = int(round(src_act.frame_range[0]))
-        f_end = int(round(src_act.frame_range[1]))
-
-        new_act = bpy.data.actions.new(name=out_clip_name)
-        new_act.use_fake_user = True
-        armature.animation_data_create()
-        armature.animation_data.action = new_act
-        if hasattr(new_act, "slots"):
-            slot = new_act.slots.new(id_type="OBJECT", name=armature.name)
-            armature.animation_data.action_slot = slot
-
+        armature.animation_data_clear()
         for pb in armature.pose.bones:
             pb.rotation_mode = "QUATERNION"
             pb.location = (0, 0, 0)
             pb.rotation_quaternion = (1, 0, 0, 0)
             pb.scale = (1, 1, 1)
+        bpy.context.view_layer.update()
+    else:
+        if quat_gltf is None:
+            raise RuntimeError("quat_gltf is required when tpose_only is False.")
+        # Import Quaternius CC0 library and retarget requested clips
+        before_quat = set(bpy.context.scene.objects)
+        before_actions = set(bpy.data.actions)
+        bpy.ops.import_scene.gltf(filepath=str(quat_gltf))
+        quat_objs = list(set(bpy.context.scene.objects) - before_quat)
+        quat_actions = list(set(bpy.data.actions) - before_actions)
+        quat_arm = next(o for o in quat_objs if o.type == "ARMATURE")
 
-        foot_positions = []
-        for f in range(f_start, f_end + 1):
-            out_f = f - f_start
-            bpy.context.scene.frame_set(f)
-            bpy.context.view_layer.update()
+        tpose_act = next(a for a in quat_actions if a.name == "A_TPose")
+        _assign_action(quat_arm, tpose_act)
+        bpy.context.scene.frame_set(0)
+        bpy.context.view_layer.update()
 
-            posed_matrices = {}
-            for bname in topo_bones:
-                q_name = bone_map[bname]
+        src_ref_rot = {}
+        for mix_name, q_name in bone_map.items():
+            if q_name in quat_arm.pose.bones and mix_name in armature.pose.bones:
                 spb = quat_arm.pose.bones[q_name]
-                r_src_cur = (quat_arm.matrix_world @ spb.matrix).to_3x3()
-                r_delta = r_src_cur @ src_ref_rot[bname].inverted()
-                r_dst_cur = r_delta @ dst_ref_rot[bname]
+                src_ref_rot[mix_name] = (quat_arm.matrix_world @ spb.matrix).to_3x3().copy()
+        src_hips_ref_pos = (quat_arm.matrix_world @ quat_arm.pose.bones["DEF-hips"].head).copy()
 
-                dpb = armature.pose.bones[bname]
-                if bname == "mixamorig:Hips":
-                    p_src_cur = quat_arm.matrix_world @ spb.head
-                    delta_pos = (p_src_cur - src_hips_ref_pos) * hips_scale
-                    if lock_root_xz:
-                        delta_pos.x = 0.0
-                        delta_pos.y = 0.0
-                    p_dst_cur = dst_hips_ref_pos + delta_pos
-                    m_posed = Matrix.Translation(p_dst_cur) @ r_dst_cur.to_4x4()
-                    m_basis = dst_rest_local[bname].inverted() @ m_posed
-                    dpb.location = m_basis.to_translation()
-                    dpb.rotation_quaternion = m_basis.to_quaternion()
-                    dpb.keyframe_insert(data_path="location", frame=out_f)
-                    dpb.keyframe_insert(data_path="rotation_quaternion", frame=out_f)
-                    posed_matrices[bname] = m_posed
-                else:
-                    parent_name = armature.data.bones[bname].parent.name
-                    m_unedited = posed_matrices[parent_name] @ dst_parent_rel[bname]
-                    r_basis = m_unedited.to_3x3().inverted() @ r_dst_cur
-                    dpb.rotation_quaternion = r_basis.to_quaternion()
-                    dpb.keyframe_insert(data_path="rotation_quaternion", frame=out_f)
-                    posed_matrices[bname] = m_unedited @ r_basis.to_4x4()
+        def visit_bone(b) -> None:
+            if b.name in src_ref_rot:
+                topo_bones.append(b.name)
+            for ch in b.children:
+                visit_bone(ch)
 
-            lfoot_pos = posed_matrices["mixamorig:LeftFoot"].to_translation()
-            rfoot_pos = posed_matrices["mixamorig:RightFoot"].to_translation()
-            foot_positions.append((float(lfoot_pos.y), float(rfoot_pos.y)))
+        for root_b in armature.data.bones:
+            if root_b.parent is None:
+                visit_bone(root_b)
 
-        foot_arr = np.asarray(foot_positions)
-        swing_l = float(foot_arr[:, 0].max() - foot_arr[:, 0].min())
-        swing_r = float(foot_arr[:, 1].max() - foot_arr[:, 1].min())
-        stride_m = round(max(swing_l, swing_r) * 2.0, 4)
+        dst_rest_local = {bn: armature.data.bones[bn].matrix_local.copy() for bn in topo_bones}
+        dst_ref_rot = {bn: armature.data.bones[bn].matrix_local.to_3x3().copy() for bn in topo_bones}
+        dst_parent_rel = {
+            bn: armature.data.bones[bn].parent.matrix_local.inverted() @ armature.data.bones[bn].matrix_local
+            for bn in topo_bones
+            if armature.data.bones[bn].parent is not None
+        }
+        dst_hips_ref_pos = armature.data.bones["mixamorig:Hips"].head_local.copy()
+        hips_scale = dst_hips_ref_pos.z / max(src_hips_ref_pos.z, 1e-4)
 
-        n_frames = f_end - f_start + 1
-        retargeted_actions.append((out_clip_name, new_act, n_frames, stride_m))
-        clip_summaries.append(
-            {
-                "name": out_clip_name,
-                "source_clip": src_clip_name,
-                "frames": n_frames,
-                "fps": 30,
-                "duration_s": round(max(0, n_frames - 1) / 30.0, 4),
-                "loop": is_loop,
-                "estimated_stride_m": stride_m,
-            }
-        )
+        retargeted_actions = []
 
-    for o in quat_objs:
-        bpy.data.objects.remove(o, do_unlink=True)
-    for a in quat_actions:
-        bpy.data.actions.remove(a, do_unlink=True)
+        for cspec in clips_spec:
+            out_clip_name = cspec["output_name"]
+            src_clip_name = cspec["source_name"]
+            is_loop = bool(cspec.get("loop", True))
 
-    armature.animation_data.action = None
-    for clip_name, act, _, _ in retargeted_actions:
-        track = armature.animation_data.nla_tracks.new()
-        track.name = clip_name
-        strip = track.strips.new(clip_name, 0, act)
-        strip.name = clip_name
-        if hasattr(strip, "action_slot") and hasattr(act, "slots") and len(act.slots) > 0:
-            strip.action_slot = act.slots[0]
+            src_act = next((a for a in quat_actions if a.name == src_clip_name), None)
+            if src_act is None:
+                raise RuntimeError(f"Clip {src_clip_name!r} not found in Quaternius glTF.")
+
+            _assign_action(quat_arm, src_act)
+            f_start = int(round(src_act.frame_range[0]))
+            f_end = int(round(src_act.frame_range[1]))
+
+            new_act = bpy.data.actions.new(name=out_clip_name)
+            new_act.use_fake_user = True
+            armature.animation_data_create()
+            armature.animation_data.action = new_act
+            if hasattr(new_act, "slots"):
+                slot = new_act.slots.new(id_type="OBJECT", name=armature.name)
+                armature.animation_data.action_slot = slot
+
+            for pb in armature.pose.bones:
+                pb.rotation_mode = "QUATERNION"
+                pb.location = (0, 0, 0)
+                pb.rotation_quaternion = (1, 0, 0, 0)
+                pb.scale = (1, 1, 1)
+
+            foot_positions = []
+            for f in range(f_start, f_end + 1):
+                out_f = f - f_start
+                bpy.context.scene.frame_set(f)
+                bpy.context.view_layer.update()
+
+                posed_matrices = {}
+                for bname in topo_bones:
+                    q_name = bone_map[bname]
+                    spb = quat_arm.pose.bones[q_name]
+                    r_src_cur = (quat_arm.matrix_world @ spb.matrix).to_3x3()
+                    r_delta = r_src_cur @ src_ref_rot[bname].inverted()
+                    r_dst_cur = r_delta @ dst_ref_rot[bname]
+
+                    dpb = armature.pose.bones[bname]
+                    if bname == "mixamorig:Hips":
+                        p_src_cur = quat_arm.matrix_world @ spb.head
+                        delta_pos = (p_src_cur - src_hips_ref_pos) * hips_scale
+                        if lock_root_xz:
+                            delta_pos.x = 0.0
+                            delta_pos.y = 0.0
+                        p_dst_cur = dst_hips_ref_pos + delta_pos
+                        m_posed = Matrix.Translation(p_dst_cur) @ r_dst_cur.to_4x4()
+                        m_basis = dst_rest_local[bname].inverted() @ m_posed
+                        dpb.location = m_basis.to_translation()
+                        dpb.rotation_quaternion = m_basis.to_quaternion()
+                        dpb.keyframe_insert(data_path="location", frame=out_f)
+                        dpb.keyframe_insert(data_path="rotation_quaternion", frame=out_f)
+                        posed_matrices[bname] = m_posed
+                    else:
+                        parent_name = armature.data.bones[bname].parent.name
+                        m_unedited = posed_matrices[parent_name] @ dst_parent_rel[bname]
+                        r_basis = m_unedited.to_3x3().inverted() @ r_dst_cur
+                        dpb.rotation_quaternion = r_basis.to_quaternion()
+                        dpb.keyframe_insert(data_path="rotation_quaternion", frame=out_f)
+                        posed_matrices[bname] = m_unedited @ r_basis.to_4x4()
+
+                lfoot_pos = posed_matrices["mixamorig:LeftFoot"].to_translation()
+                rfoot_pos = posed_matrices["mixamorig:RightFoot"].to_translation()
+                foot_positions.append((float(lfoot_pos.y), float(rfoot_pos.y)))
+
+            foot_arr = np.asarray(foot_positions)
+            swing_l = float(foot_arr[:, 0].max() - foot_arr[:, 0].min())
+            swing_r = float(foot_arr[:, 1].max() - foot_arr[:, 1].min())
+            stride_m = round(max(swing_l, swing_r) * 2.0, 4)
+
+            n_frames = f_end - f_start + 1
+            retargeted_actions.append((out_clip_name, new_act, n_frames, stride_m))
+            clip_summaries.append(
+                {
+                    "name": out_clip_name,
+                    "source_clip": src_clip_name,
+                    "frames": n_frames,
+                    "fps": 30,
+                    "duration_s": round(max(0, n_frames - 1) / 30.0, 4),
+                    "loop": is_loop,
+                    "estimated_stride_m": stride_m,
+                }
+            )
+
+        for o in quat_objs:
+            bpy.data.objects.remove(o, do_unlink=True)
+        for a in quat_actions:
+            bpy.data.actions.remove(a, do_unlink=True)
+
+        armature.animation_data.action = None
+        for clip_name, act, _, _ in retargeted_actions:
+            track = armature.animation_data.nla_tracks.new()
+            track.name = clip_name
+            strip = track.strips.new(clip_name, 0, act)
+            strip.name = clip_name
+            if hasattr(strip, "action_slot") and hasattr(act, "slots") and len(act.slots) > 0:
+                strip.action_slot = act.slots[0]
 
     out_glb.parent.mkdir(parents=True, exist_ok=True)
     export_props = set(bpy.ops.export_scene.gltf.get_rna_type().properties.keys())
@@ -501,19 +531,30 @@ def _build_and_retarget(cfg: dict) -> dict:
         export_texcoords=True,
         export_normals=True,
         export_skins=True,
-        export_animations=True,
+        export_animations=not tpose_only,
     )
-    if "export_animation_mode" in export_props:
+    if not tpose_only and "export_animation_mode" in export_props:
         export_kwargs["export_animation_mode"] = "NLA_TRACKS"
     bpy.ops.export_scene.gltf(**export_kwargs)
 
+    fbx_stats: dict = {}
+    if out_fbx is not None:
+        fbx_stats = export_unity_fbx(
+            out_fbx,
+            tex_dir=tex_dir,
+            asset_name=asset_name,
+            bake_anim=not tpose_only,
+        )
+
     return {
+        "tpose_only": tpose_only,
         "welded_blender_vertices": welded_vert_total,
         "bone_count": len(topo_bones),
         "bones": topo_bones,
         "max_mia_vertex_match_dist": round(max_nn_dist, 6),
         "retarget_and_export_seconds": round(time.perf_counter() - t0, 3),
         "exported_glb_size_bytes": out_glb.stat().st_size,
+        **fbx_stats,
         "clips": clip_summaries,
     }
 
@@ -526,6 +567,9 @@ def _render_verification_frames(out_glb: Path, frames_dir: Path, build_info: dic
     arm = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
     build_info["reimported_glb_vertices"] = sum(len(m.data.vertices) for m in meshes)
     build_info["reimported_glb_triangles"] = sum(len(m.data.polygons) for m in meshes)
+    if not build_info.get("clips"):
+        build_info["rendered_rows"] = []
+        return
 
     verts_w = np.concatenate(
         [np.asarray([(m.matrix_world @ v.co)[:] for v in m.data.vertices]) for m in meshes],
@@ -535,7 +579,12 @@ def _render_verification_frames(out_glb: Path, frames_dir: Path, build_info: dic
     height = float(max(bmax[2] - bmin[2], 0.2))
 
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE"
+    eevee_ids = {item.identifier for item in scene.render.bl_rna.properties["engine"].enum_items}
+    scene.render.engine = (
+        "BLENDER_EEVEE"
+        if "BLENDER_EEVEE" in eevee_ids
+        else ("BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in eevee_ids else "BLENDER_WORKBENCH")
+    )
     scene.render.resolution_x = 360
     scene.render.resolution_y = 400
     scene.render.film_transparent = False
