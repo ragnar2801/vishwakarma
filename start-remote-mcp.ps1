@@ -196,10 +196,15 @@ try {
     } | ConvertTo-Json -Depth 6
     Write-Host $snippet
     Write-Host "==================================================================" -ForegroundColor Green
-    Write-Host "Press Ctrl+C to stop both the tunnel and the remote MCP server." -ForegroundColor Cyan
+    Write-Host "Press Ctrl+C (or close this window) to stop both the tunnel and the remote MCP server." -ForegroundColor Cyan
+    Write-Host ""
+    Write-Host "--- Live remote activity -----------------------------------------" -ForegroundColor Yellow
+    . (Join-Path $repoRoot "remote-activity.ps1")
+    Write-RemoteEvent "STATUS    hosting is ON - waiting for the remote user" "Cyan"
 
-    # Keep running until Ctrl+C or a child exits
+    # Keep running until Ctrl+C or a child exits, printing remote activity as it happens
     while ($true) {
+        try { Update-RemoteActivity } catch { }
         if ($serverProc.HasExited) {
             Write-Warning "Remote MCP server exited (code $($serverProc.ExitCode))."
             break
