@@ -1,11 +1,11 @@
 ---
 name: vishwakarma
-description: Agentic 2D-to-3D ComfyUI orchestrator, auto-rigger, and animation pipeline (TRELLIS.2, Hunyuan3D 2.0/2.1/Turbo/Mini, SF3D, custom ComfyUI workflows + Make-It-Animatable + Headless Blender) producing normalized static, Unity Mecanim Humanoid T-pose, or multi-clip animated .fbx + .glb meshes, .preview.png / .anim.png QA sheets, and .meta.json manifests for Unity and Three.js. Use whenever generating, rigging, animating, inspecting, rescaling, rotating, or integrating 3D game models.
+description: Agentic 2D-to-3D ComfyUI orchestrator, auto-rigger, and animation pipeline (TRELLIS.2, TRELLIS.2-4B HQ, Hunyuan3D 2.0/2.1/Turbo/Mini, SF3D, custom ComfyUI workflows + Make-It-Animatable + Headless Blender) producing normalized static, Unity Mecanim Humanoid T-pose, or multi-clip animated .fbx + .glb meshes, .preview.png / .anim.png QA sheets, and .meta.json manifests for Unity. Use whenever generating, rigging, animating, inspecting, rescaling, rotating, or integrating 3D game models.
 ---
 
 # Vishwakarma — Agentic 2D-to-3D Game Asset & Rigging Skill (`.fbx` + `.glb`)
 
-`Vishwakarma` orchestrates **any local or external ComfyUI installation** (`trellis2`, `trellis2-int8`, `hunyuan3d-2.1`, `hunyuan3d-2.0` / `turbo` / `mini`, `sf3d`, `tripo-api`, or custom `workflows/*.json`) to convert 2D concept images into normalized, game-ready **`.fbx` (Unity native `ModelImporter`) + `.glb` (Three.js)** assets by default (`export_format="both"`), and auto-rigs **humanoids** (`mode="humanoid_rig"` T-pose with zero baked clips for Unity Mecanim, or `mode="humanoid"` with CC0 clips) and **non-humanoid creatures/props** (`mode="custom_dsl"`).
+`Vishwakarma` orchestrates **any local or external ComfyUI installation** (`trellis2`, `trellis2-hq`, `trellis2-hq-textured`, `trellis2-int8`, `hunyuan3d-2.1`, `hunyuan3d-2.0` / `turbo` / `mini`, `sf3d`, `tripo-api`, or custom `workflows/*.json`) to convert 2D concept images into normalized, game-ready **`.fbx` (Unity native `ModelImporter`) + `.glb` (portable intermediate mesh for fast `<3s` re-runs)** assets by default (`export_format="both"`), and auto-rigs **humanoids** (`mode="humanoid_rig"` T-pose with zero baked clips for Unity Mecanim, or `mode="humanoid"` with CC0 clips) and **non-humanoid creatures/props** (`mode="custom_dsl"`).
 
 * Setup on a new PC: see `SETUP.md` (`.\setup-pc.ps1`)
 * CLI entrypoint (local PC): `vishwakarma.cmd` (`generate`, `postprocess`, `rig`, `animate`, `blueprint`, `inspect`, `clips`, `models`, `server`)
@@ -29,13 +29,10 @@ Vishwakarma supports **two modes** using the exact same MCP tool names:
   2. **Async Polling (avoids 100s tunnel timeouts):** Remote `generate_3d_asset` defaults to `async_mode=true` and returns `{ job_id, asset_id }`. Poll `check_generation_job(job_id=...)` every `10–15s` until `status == "succeeded"`.
   3. **Visual QA (Built-in):** Completed `check_generation_job`, `postprocess_3d_asset`, `render_rig_blueprint`, and `animate_3d_asset` calls return the `.preview.png` / `.blueprint.png` / `.anim.png` directly as an inline MCP image block—inspect it immediately!
   4. **Chain Follow-up Tools via `asset_id`:** Pass `asset_id="..."` (instead of `glb_path`) to `postprocess_3d_asset`, `render_rig_blueprint`, `animate_3d_asset`, and `inspect_3d_asset`.
-  5. **Download Final Game Assets into Your Workspace:** Each response includes `artifacts.fbx` (for Unity `Assets/`), `artifacts.glb` (for Three.js `public/models/`), and `artifacts.meta_json` HTTPS URLs:
+  5. **Download Final Game Assets into Your Workspace:** Each response includes `artifacts.fbx` (for Unity `Assets/`), `artifacts.glb` (optional intermediate `.glb`), and `artifacts.meta_json` HTTPS URLs:
      ```bash
-     # Unity project (.fbx):
      curl -fL -H "Authorization: Bearer <token>" "<artifacts.fbx>" -o "Assets/Art/Models/<name>.fbx"
-     # Three.js project (.glb):
-     curl -fL -H "Authorization: Bearer <token>" "<artifacts.glb>" -o "public/models/<name>.glb"
-     curl -fL -H "Authorization: Bearer <token>" "<artifacts.meta_json>" -o "public/models/<name>.meta.json"
+     curl -fL -H "Authorization: Bearer <token>" "<artifacts.meta_json>" -o "Assets/Art/Models/<name>.meta.json"
      ```
 
 ---
@@ -49,24 +46,24 @@ Vishwakarma supports **two modes** using the exact same MCP tool names:
 * **Plain solid white or neutral light background**, clear 3D form shading, **no ground cast shadows, no text/logos, no floor pedestals, and no background scenery**.
 * Keep `remove_background=true` (`rembg` runs on CPU using `0 MB` VRAM).
 
-### B. Humanoids / Bipeds (`mode="humanoid_rig"` for Unity, or `mode="humanoid"` for Three.js)
+### B. Humanoids / Bipeds (`mode="humanoid_rig"` Recommended for Unity, or `mode="humanoid"`)
 * **Symmetric A-Pose Facing Straight Forward (`0°` toward camera / `+Z`):**
   * Arms angled **`35°–45°` away from the torso** with open, relaxed hands and clear air space under the armpits and between hands and thighs.
   * Legs straight and **shoulder-width apart (`15°–20°`)** with a clear gap between thighs, knees, and ankles; both soles planted flat on the same horizontal ground plane.
 * **Silhouette Hygiene (Prevent Fused Geometry):**
   * **NO floor-length robes, cloaks, or trenchcoats** that bridge the gap between left and right legs (use tunics, armor plates, jackets, or short waist capes).
-  * **NEVER hold 2-handed rifles/greatswords across the chest or long staffs/spears touching the floor** in the character concept—Hunyuan3D will fuse the weapon into the torso or floor! Instead, generate the character **unarmed in A-pose**, generate weapons/shields/tools as **separate static `.fbx`/`.glb` assets**, and bind hands at runtime (e.g. Unity `com.unity.animation.rigging` `TwoBoneIKConstraint` targeting empty `RightHandGrip` / `LeftHandGrip` transforms on the gun prefab).
+  * **NEVER hold 2-handed rifles/greatswords across the chest or long staffs/spears touching the floor** in the character concept—3D reconstruction will fuse the weapon into the torso or floor! Instead, generate the character **unarmed in A-pose**, generate weapons/shields/tools as **separate static `.fbx` assets**, and bind hands at runtime (e.g. Unity `com.unity.animation.rigging` `TwoBoneIKConstraint` targeting empty `RightHandGrip` / `LeftHandGrip` transforms on the gun prefab).
 
 ### C. Quadrupeds, Flyers, Creatures, Vehicles & Hinged Props (`mode="custom_dsl"`)
 * **Limb / Part Separation:** Ensure visible air space between all four/six/eight legs, **extended open wings** for birds/dragons/drones (never folded flat against the body), an **uncoiled tail** extending cleanly behind, and distinct wheels/turrets/lids.
-* **Angle:** A clean **front three-quarter** or **side three-quarter** view works best so Hunyuan3D sees all limbs cleanly; you will align the nose/front strictly to `+Z` via `postprocess_3d_asset` before rigging.
+* **Angle:** A clean **front 3/4** or **side 3/4** view works best so the generator sees all limbs cleanly; you will align the nose/front strictly to `+Z` via `postprocess_3d_asset` before rigging.
 
 ---
 
 ## 2. End-to-End Agent Workflow
 
 ### Step 1: Generate the Normalized Static `.fbx` + `.glb` (`export_format="both"` default)
-Use MCP `generate_3d_asset` (supports `export_format="both" | "fbx" | "glb"`, `model="trellis2" | "trellis2-int8" | "hunyuan3d-2.1" | "hunyuan3d-2.0" | "hunyuan3d-2.0-turbo" | "hunyuan3d-2.0-mini-turbo" | "sf3d" | "tripo-api"`, `workflow=...`, `async_mode=true` + `check_generation_job`) or CLI (**strictly 1 generation at a time**):
+Use MCP `generate_3d_asset` (supports `export_format="both" | "fbx" | "glb"`, `model="trellis2" | "trellis2-hq" | "trellis2-hq-textured" | "trellis2-int8" | "hunyuan3d-2.1" | "hunyuan3d-2.0" | "hunyuan3d-2.0-turbo" | "hunyuan3d-2.0-mini-turbo" | "sf3d" | "tripo-api"`, `workflow=...`, `async_mode=true` + `check_generation_job`) or CLI (**strictly 1 generation at a time**):
 
 ```powershell
 .\vishwakarma.cmd generate `
@@ -86,7 +83,7 @@ Use MCP `generate_3d_asset` (supports `export_format="both" | "fbx" | "glb"`, `m
 **Always view `<name>.preview.png` with your multimodal file reader immediately after Step 1.**
 
 * Confirm the **`FRONT (+Z)`** panel shows the true front (face/chest/nose/bumper) of the model.
-* Hunyuan3D maps the camera-facing angle of the 2D image to `+Z`. If a creature, vehicle, or weapon was drawn from a `3/4` or side profile, `FRONT (+Z)` will look diagonal or sideways.
+* Image-to-3D maps the camera-facing angle of the 2D image to `+Z`. If a creature, vehicle, or weapon was drawn from a `3/4` or side profile, `FRONT (+Z)` will look diagonal or sideways.
 * **Never regenerate on GPU to fix rotation, scale, or shininess.** Run `postprocess_3d_asset` / `postprocess` (`~2s`, `0 MB` VRAM)—**mandatory before rigging so skeletons align with `+Z` forward and `+X`/-`X` symmetry** (re-emits updated `.fbx` + `.glb` automatically):
 
 ```powershell
@@ -107,7 +104,7 @@ Use MCP `generate_3d_asset` (supports `export_format="both" | "fbx" | "glb"`, `m
 ### Step 3A: Rig Humanoids (`mode="humanoid_rig"` for Unity T-Pose, or `mode="humanoid"` for Baked Clips)
 
 * **For Unity (`mode="humanoid_rig"` / `vishwakarma rig` — RECOMMENDED):** Auto-rigs the biped via `Make-It-Animatable` into a strict **Unity Mecanim `Humanoid` T-pose `.fbx`** (`FBX_SCALE_UNITS`, `-Z` forward / `Y` up, 22 or 52 `mixamorig:` bones, zero `_end` leaf bones, embedded `<name>_BaseColor.png` texture, and **zero** baked clips). Drop `<name>.fbx` into Unity (`Animation Type = Humanoid`, `Bake Axis Conversion = true`), drive locomotion from a single shared Humanoid animation library, and handle weapons/aiming procedurally at runtime via `com.unity.animation.rigging` (`RigBuilder` + `TwoBoneIKConstraint` + `MultiAimConstraint`).
-* **For Three.js / Self-Contained Clips (`mode="humanoid"`):** Also retargets clips from the **46-clip CC0 Quaternius Universal Animation Library** into `.glb` + `.fbx`.
+* **Self-Contained Baked Clips (`mode="humanoid"`):** Optional mode that also retargets clips from the **46-clip CC0 Quaternius Universal Animation Library** directly into `.fbx` + `.glb`.
 
 ```powershell
 # Unity Recommended: Clean T-pose Mixamo Humanoid .fbx + .glb (zero baked clips, ~4s)
@@ -116,12 +113,12 @@ Use MCP `generate_3d_asset` (supports `export_format="both" | "fbx" | "glb"`, `m
   --out "path\to\unity\Assets\Art\Characters" `
   --name "explorer_hero"
 
-# Three.js / Multi-Clip Bundle: Rig + retarget an Action-RPG clip preset
+# Optional Multi-Clip Bundle: Rig + retarget an Action-RPG clip preset
 .\vishwakarma.cmd animate `
-  --glb "path\to\game\public\models\explorer_hero.glb" `
+  --glb "path\to\output\explorer_hero.glb" `
   --mode humanoid `
   --clip-preset action_rpg `
-  --out "path\to\game\public\models" `
+  --out "path\to\unity\Assets\Art\Characters" `
   --name "explorer_hero"
 ```
 
@@ -154,9 +151,9 @@ For **quadrupeds, birds/dragons, spiders/insects, snakes, mechs, wheeled vehicle
 First ensure the model faces `+Z` (Step 2), then call MCP `render_rig_blueprint` or CLI `blueprint`:
 
 ```powershell
-C:\Users\ragnar\Downloads\Projects\GameDesign\vishwakarma\vishwakarma.cmd blueprint `
-  --glb "path\to\game\public\models\adventure_fox.glb" `
-  --out "path\to\game\public\models" `
+.\vishwakarma.cmd blueprint `
+  --glb "path\to\output\adventure_fox.glb" `
+  --out "path\to\output" `
   --name "adventure_fox"
 ```
 
@@ -246,33 +243,34 @@ Read joint coordinates directly off `<name>.blueprint.png` + `<name>.blueprint.j
 
 Compile via MCP `animate_3d_asset(glb_path=..., mode="custom_dsl", dsl_spec={...})` or CLI:
 ```powershell
-C:\Users\ragnar\Downloads\Projects\GameDesign\vishwakarma\vishwakarma.cmd animate `
-  --glb "path\to\game\public\models\adventure_fox.glb" `
+.\vishwakarma.cmd animate `
+  --glb "path\to\output\adventure_fox.glb" `
   --mode custom_dsl `
   --spec "path\to\fox_dsl.json" `
-  --out "path\to\game\public\models" `
+  --out "path\to\unity\Assets\Art\Models" `
   --name "adventure_fox"
 ```
 
 ---
 
-### Step 4: Mandatory `<name>.anim.png` Visual QA & `<name>.meta.json` v1.1 Binding
-1. **Always view `<name>.anim.png` with your file/image reader after `animate_3d_asset`.**
+### Step 4: Mandatory `<name>.anim.png` Visual QA & `<name>.meta.json` v1.2 Binding
+1. **Always view `<name>.anim.png` with your file/image reader after `animate_3d_asset` (when exporting clips).**
    * Verify each clip row shows clear frame-to-frame motion, natural posture, clean limb separation (no stretched triangles across legs/wings/chassis), and proper ground alignment.
    * If a `custom_dsl` joint bends at the wrong height or stretches an adjacent part, tweak `head`/`tail` or add a `box_zone` in the JSON spec and re-run `animate_3d_asset` (`~2s`).
-2. **Read `<name>.meta.json` (Schema v1.1) for Engine Wiring:**
+2. **Read `<name>.meta.json` (Schema v1.2) for Unity Wiring:**
    * `scale`: Always `[1, 1, 1]` (`dimensions_m` is baked in meters; `y = 0` is floor).
-   * `collider`: Exact `shape`, `center_m`, and `size_m` / `radius_m` / `height_m`.
+   * `engine_integration.unity`: Native `ModelImporter` settings (`animation_type`: `"Humanoid"` | `"Generic"` | `"None"`, `bake_axis_conversion: true`, `scale_factor: 1.0`, `convert_units: true`).
+   * `collider`: Exact `shape`, `center_m`, and `size_m` / `radius_m` / `height_m` for `BoxCollider` / `CapsuleCollider` / `SphereCollider`.
    * `animation_clips`: Array of `{ name, frames, fps, duration_s, loop, estimated_stride_m }`. Match movement speed to `estimated_stride_m / duration_s` to eliminate foot sliding!
    * `rig`: `{ mode, rig_type, bone_count, bones, sockets }` for runtime weapon/equipment attachment.
 
 ---
 
 ## 3. GPU VRAM Hygiene on 8 GB Hardware
-`generate_3d_asset` automatically flushes ComfyUI models after completion, and `animate_3d_asset` peaks under `1 GB` VRAM (`0 MB` for `custom_dsl`). Before launching heavy WebGL/Three.js or Unity playtests, confirm VRAM is clear via `manage_backend_server(action="free_vram")` or CLI:
+`generate_3d_asset` automatically flushes ComfyUI models after completion, and `animate_3d_asset` peaks under `1 GB` VRAM (`0 MB` for `custom_dsl`). Before launching heavy Unity playtests, confirm VRAM is clear via `manage_backend_server(action="free_vram")` or CLI:
 
 ```powershell
-C:\Users\ragnar\Downloads\Projects\GameDesign\vishwakarma\vishwakarma.cmd server status
-C:\Users\ragnar\Downloads\Projects\GameDesign\vishwakarma\vishwakarma.cmd server free
-C:\Users\ragnar\Downloads\Projects\GameDesign\vishwakarma\vishwakarma.cmd server stop
+.\vishwakarma.cmd server status
+.\vishwakarma.cmd server free
+.\vishwakarma.cmd server stop
 ```

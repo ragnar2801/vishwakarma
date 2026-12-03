@@ -30,7 +30,7 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
             "Generate game-ready 3D .fbx + .glb assets (+ .meta.json sidecar + 4-view .preview.png "
             "contact sheet) locally from a 2D reference image. "
             "Automatically removes background, decimates to game polygon budget, normalizes PBR "
-            "metallic/roughness, embeds PNG textures for Unity ModelImporter (.fbx) & Three.js (.glb), "
+            "metallic/roughness, embeds PNG textures for Unity ModelImporter (.fbx) & glTF (.glb), "
             "snaps pivot to bottom-center (0,0,0), scales to real-world meters, and frees GPU VRAM afterward."
         ),
         "inputSchema": {
@@ -98,7 +98,7 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
                 "target_faces": {
                     "type": "integer",
                     "default": 5000,
-                    "description": "Triangle budget (2000-8000 recommended for Three.js/Unity simple props).",
+                    "description": "Triangle budget (2000-8000 recommended for standard Unity game props).",
                 },
                 "yaw_degrees": {
                     "type": "number",
@@ -236,7 +236,7 @@ TOOLS_MANIFEST: list[dict[str, Any]] = [
             "Use mode='humanoid_rig' (RECOMMENDED for Unity) to auto-rig a biped via Make-It-Animatable into a clean "
             "Unity Mecanim Humanoid T-pose .fbx (22/52 Mixamo bones, FBX_SCALE_UNITS, no leaf bones, embedded PNG textures, "
             "ZERO baked clips) ready for shared AnimatorControllers and com.unity.animation.rigging weapon IK. "
-            "Use mode='humanoid' to also retarget CC0 Quaternius clips (useful for Three.js). "
+            "Use mode='humanoid' to also retarget CC0 Quaternius clips directly into the output files. "
             "Use mode='custom_dsl' (after render_rig_blueprint) for custom non-humanoid skeletons."
         ),
         "inputSchema": {

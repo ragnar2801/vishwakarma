@@ -41,26 +41,6 @@ def build_asset_metadata(
     raw_ground_y = round(-bounds_min[1], 4)
     ground_y_offset = 0.0 if abs(raw_ground_y) < 1e-9 else raw_ground_y
 
-    is_rigged_or_animated = bool(animations or animation_clips or rig)
-    threejs_info: dict[str, Any] = {
-        "loader": "THREE.GLTFLoader",
-        "file": glb_path.name if glb_path else None,
-        "scale": [1.0, 1.0, 1.0],
-        "ground_placement_y": ground_y_offset,
-        "forward_vector": [0, 0, 1],
-        "notes": (
-            "Model uses 1 unit = 1 meter, +Y up, +Z forward, metallicFactor normalized "
-            "for standard directional/ambient lighting without requiring an HDRI envMap."
-        ),
-    }
-    if is_rigged_or_animated:
-        threejs_info["clone_helper"] = "SkeletonUtils.clone(gltf.scene)"
-        threejs_info["animation_player"] = "THREE.AnimationMixer"
-        threejs_info["notes"] += (
-            " Skinned mesh: ALWAYS clone via SkeletonUtils.clone(gltf.scene) "
-            "(never gltf.scene.clone())."
-        )
-
     has_fbx = fbx_path is not None and fbx_path.is_file()
     has_glb = glb_path is not None and glb_path.is_file()
 
@@ -151,7 +131,6 @@ def build_asset_metadata(
         animations=animations,
         engine_integration={
             "unity": unity_info,
-            "threejs": threejs_info,
         },
         provenance=provenance,
         fbx_file=fbx_path.name if (has_fbx and fbx_path is not None) else None,

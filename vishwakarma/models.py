@@ -218,7 +218,7 @@ class RawGenerationArtifact:
 
 @dataclass(frozen=True)
 class ColliderRecommendation:
-    """Physics collider hint tailored for Three.js (Rapier/Cannon) & Unity."""
+    """Physics collider hint tailored for Unity (BoxCollider / CapsuleCollider / SphereCollider)."""
 
     shape: str
     center_m: list[float]
