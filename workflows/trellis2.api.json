@@ -9,6 +9,24 @@
       "image": "$image"
     }
   },
+  "30": {
+    "class_type": "InvertMask",
+    "inputs": {
+      "mask": ["1", 1]
+    }
+  },
+  "31": {
+    "class_type": "ImageCropToMask",
+    "inputs": {
+      "images": ["1", 0],
+      "masks": ["30", 0],
+      "width": 1024,
+      "height": 1024,
+      "pad_factor": 1.0,
+      "grow_mask": 0,
+      "background": "#000000"
+    }
+  },
   "2": {
     "class_type": "CLIPVisionLoader",
     "inputs": {
@@ -45,7 +63,7 @@
     "class_type": "Trellis2Conditioning",
     "inputs": {
       "clip_vision_model": ["2", 0],
-      "image": ["1", 0]
+      "image": ["31", 0]
     }
   },
   "8": {

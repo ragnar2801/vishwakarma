@@ -141,14 +141,17 @@ class ComfyServerLifecycle:
         )
 
     def _sync_bundled_custom_nodes(self) -> None:
-        """Ensure Vishwakarma's tracked `local_hunyuan_image` ComfyUI node is installed."""
-        src = Path(__file__).resolve().parent / "comfy_nodes" / "local_hunyuan_image"
-        dst = self._settings.paths.custom_nodes_dir / "local_hunyuan_image"
-        if not src.is_dir():
+        """Ensure Vishwakarma's tracked ComfyUI custom nodes (comfy_nodes/*) are installed."""
+        bundled = Path(__file__).resolve().parent / "comfy_nodes"
+        if not bundled.is_dir():
             return
-        dst.mkdir(parents=True, exist_ok=True)
-        for py_file in src.glob("*.py"):
-            shutil.copy2(py_file, dst / py_file.name)
+        for src in bundled.iterdir():
+            if not src.is_dir() or src.name.startswith("__"):
+                continue
+            dst = self._settings.paths.custom_nodes_dir / src.name
+            dst.mkdir(parents=True, exist_ok=True)
+            for py_file in src.glob("*.py"):
+                shutil.copy2(py_file, dst / py_file.name)
 
     def _probe_backend_hardware(self) -> dict[str, Any]:
         """Detect accelerator backend (CUDA / ROCm / DirectML / MPS / CPU) and VRAM size."""
