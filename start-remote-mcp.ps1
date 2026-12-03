@@ -110,7 +110,8 @@ try {
 
     # Wait for /health to come up
     $healthy = $false
-    for ($i = 0; $i -lt 30; $i++) {
+    # Up to 60 s: the first start after boot imports the TRELLIS.2 add-on stack (open3d, meshlib, triton)
+    for ($i = 0; $i -lt 120; $i++) {
         if ($serverProc.HasExited) {
             $errText = if (Test-Path $serverStdErr) { Get-Content $serverStdErr -Raw } else { "" }
             throw "Remote MCP server exited prematurely (code $($serverProc.ExitCode)).`n$errText"
@@ -196,10 +197,15 @@ try {
     } | ConvertTo-Json -Depth 6
     Write-Host $snippet
     Write-Host "==================================================================" -ForegroundColor Green
-    Write-Host "Press Ctrl+C to stop both the tunnel and the remote MCP server." -ForegroundColor Cyan
+    Write-Host "Press Ctrl+C (or close this window) to stop both the tunnel and the remote MCP server." -ForegroundColor Cyan
+    Write-Host ""
+    Write-Host "--- Live remote activity -----------------------------------------" -ForegroundColor Yellow
+    . (Join-Path $repoRoot "remote-activity.ps1")
+    Write-RemoteEvent "STATUS    hosting is ON - waiting for the remote user" "Cyan"
 
-    # Keep running until Ctrl+C or a child exits
+    # Keep running until Ctrl+C or a child exits, printing remote activity as it happens
     while ($true) {
+        try { Update-RemoteActivity } catch { }
         if ($serverProc.HasExited) {
             Write-Warning "Remote MCP server exited (code $($serverProc.ExitCode))."
             break
