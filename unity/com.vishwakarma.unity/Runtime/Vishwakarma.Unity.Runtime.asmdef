@@ -1,0 +1,22 @@
+{
+  "name": "Vishwakarma.Unity.Runtime",
+  "rootNamespace": "Vishwakarma.Unity",
+  "references": [
+    "Unity.Animation.Rigging"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [
+    {
+      "name": "com.unity.animation.rigging",
+      "expression": "1.0.0",
+      "define": "VISHWAKARMA_ANIMATION_RIGGING"
+    }
+  ],
+  "noEngineReferences": false
+}

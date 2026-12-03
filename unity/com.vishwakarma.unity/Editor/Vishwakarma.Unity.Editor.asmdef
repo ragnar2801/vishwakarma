@@ -1,0 +1,25 @@
+{
+  "name": "Vishwakarma.Unity.Editor",
+  "rootNamespace": "Vishwakarma.Unity.Editor",
+  "references": [
+    "Vishwakarma.Unity.Runtime",
+    "Unity.Animation.Rigging"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [
+    {
+      "name": "com.unity.animation.rigging",
+      "expression": "1.0.0",
+      "define": "VISHWAKARMA_ANIMATION_RIGGING"
+    }
+  ],
+  "noEngineReferences": false
+}

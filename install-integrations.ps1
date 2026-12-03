@@ -1,21 +1,25 @@
 <#
 .SYNOPSIS
-    Installs the Vishwakarma skill and MCP server into a target game project or globally for Claude Code & Antigravity.
+    Installs Vishwakarma skills (vishwakarma + unity-3d-gamedev), Unity UPM package (com.vishwakarma.unity), and MCP server into a target Unity project or globally for Claude Code & Antigravity.
 .PARAMETER TargetProject
-    Optional path to a game workspace (syncs .agent/skills/*, .claude/skills/*, and .mcp.json).
+    Optional path to a game workspace (syncs .agent/skills/*, .claude/skills/*, .mcp.json, and Packages/com.vishwakarma.unity when a Unity project is detected).
 .PARAMETER Global
     Switch to install all skills and the MCP server globally for both Claude Code and Antigravity.
+.PARAMETER SkipUnityPackage
+    Switch to skip embedding com.vishwakarma.unity into <TargetProject>/Packages/ when TargetProject is a Unity project.
 #>
 param(
     [string]$TargetProject = "",
     [switch]$Global,
     [string]$RemoteUrl = "",
-    [string]$RemoteToken = ""
+    [string]$RemoteToken = "",
+    [switch]$SkipUnityPackage
 )
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = $PSScriptRoot
 $skillsRoot = Join-Path $repoRoot "skills"
+$unityPkgSource = Join-Path $repoRoot "unity\com.vishwakarma.unity"
 $pythonExe = Join-Path $repoRoot "backend\.venv\Scripts\python.exe"
 
 function Sync-AllSkillsTo([string]$DestSkillsRoot) {
@@ -89,6 +93,17 @@ if ($TargetProject) {
     Sync-AllSkillsTo (Join-Path $resolvedTarget ".agent\skills")
     Sync-AllSkillsTo (Join-Path $resolvedTarget ".claude\skills")
     Merge-McpConfigFile (Join-Path $resolvedTarget ".mcp.json")
+
+    $unityManifest = Join-Path $resolvedTarget "Packages\manifest.json"
+    $unityVersion  = Join-Path $resolvedTarget "ProjectSettings\ProjectVersion.txt"
+    if ((-not $SkipUnityPackage) -and (Test-Path -LiteralPath $unityManifest) -and (Test-Path -LiteralPath $unityVersion) -and (Test-Path -LiteralPath $unityPkgSource)) {
+        $destPkg = Join-Path $resolvedTarget "Packages\com.vishwakarma.unity"
+        if (Test-Path -LiteralPath $destPkg) {
+            Remove-Item -LiteralPath $destPkg -Recurse -Force
+        }
+        Copy-Item -LiteralPath $unityPkgSource -Destination $destPkg -Recurse -Force
+        Write-Output "Installed embedded Unity package 'com.vishwakarma.unity' -> $destPkg"
+    }
 }
 
 if ($Global) {
