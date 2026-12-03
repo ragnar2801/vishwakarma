@@ -34,6 +34,7 @@ _OUTPUT_NODE_CLASSES = {
     "Hy3DExportMesh",
     "StableFast3DSave",
     "Trellis2ExportGLB",
+    "Trellis2ExportMesh",
 }
 
 
@@ -273,6 +274,7 @@ class ComfyWorkflowOrchestrator:
                 spec=spec,
                 profile=profile,
                 run_tag=run_tag,
+                target_faces_hint=target_faces_hint,
             )
 
             # Stage 1: Execute primary (or geometry) workflow JSON
@@ -399,7 +401,14 @@ class ComfyWorkflowOrchestrator:
         spec: GenerationSpec,
         profile: QualityProfile,
         run_tag: str,
+        target_faces_hint: int | None = None,
     ) -> dict[str, Any]:
+        default_hq_faces = 1_000_000 if recipe.id == "trellis2-hq" else 500_000
+        hq_faces = (
+            max(500, int(target_faces_hint))
+            if target_faces_hint is not None
+            else default_hq_faces
+        )
         return {
             "image": comfy_image_name,
             "seed": int(spec.seed),
@@ -412,8 +421,10 @@ class ComfyWorkflowOrchestrator:
             "octree_resolution": int(profile.octree_resolution),
             "num_chunks": int(profile.num_chunks),
             "target_faces": int(profile.initial_max_faces),
+            "hq_target_faces": hq_faces,
             "view_size": int(profile.view_size),
             "texture_size": int(profile.texture_size),
+            "hq_texture_size": max(2048, int(profile.texture_size)),
             "sequential_offload": bool(spec.sequential_paint_offload),
             "remove_background": False,  # Already isolated on CPU by prepare_reference_image!
             "filename_prefix": f"3d/{run_tag}",

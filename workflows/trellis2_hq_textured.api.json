@@ -52,7 +52,7 @@
   "209": {
     "class_type": "PrimitiveInt",
     "inputs": {
-      "value": 500000
+      "value": "$hq_target_faces"
     }
   },
   "213": {
@@ -164,7 +164,7 @@
   "260": {
     "class_type": "PrimitiveInt",
     "inputs": {
-      "value": 2048
+      "value": "$hq_texture_size"
     }
   },
   "261": {

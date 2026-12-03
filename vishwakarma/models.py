@@ -92,7 +92,7 @@ QUALITY_PROFILES: dict[QualityPreset, QualityProfile] = {
         initial_max_faces=10000,
         paint_steps=28,
         view_size=512,
-        texture_size=1024,
+        texture_size=2048,
     ),
     QualityPreset.HIGH_DETAIL: QualityProfile(
         geometry_steps=30,
@@ -101,7 +101,7 @@ QUALITY_PROFILES: dict[QualityPreset, QualityProfile] = {
         initial_max_faces=25000,
         paint_steps=30,
         view_size=512,
-        texture_size=1024,
+        texture_size=2048,
     ),
 }
 

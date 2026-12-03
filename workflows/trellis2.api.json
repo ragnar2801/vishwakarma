@@ -189,7 +189,7 @@
     "inputs": {
       "mesh": ["17", 0],
       "segmenter": "pec",
-      "resolution": 2048,
+      "resolution": "$texture_size",
       "padding": 2,
       "weld_distance": 0.0
     }
@@ -199,7 +199,7 @@
     "inputs": {
       "mesh": ["18", 0],
       "voxel_colors": ["16", 0],
-      "texture_size": 2048,
+      "texture_size": "$texture_size",
       "reference_mesh": ["13", 0]
     }
   },

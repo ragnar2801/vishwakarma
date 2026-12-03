@@ -67,7 +67,7 @@
   "209": {
     "class_type": "PrimitiveInt",
     "inputs": {
-      "value": 1000000
+      "value": "$hq_target_faces"
     }
   },
   "213": {

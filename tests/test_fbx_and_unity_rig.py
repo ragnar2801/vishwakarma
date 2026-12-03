@@ -457,3 +457,89 @@ def test_mcp_and_job_store_contracts_include_fbx_and_humanoid_rig(tmp_path: Path
     mcp = VishwakarmaMcpServer(AssetService(AppSettings(paths=paths, server=ComfyServerConfig())))
     resp = mcp.handle_request({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
     assert resp is not None and len(resp["result"]["tools"]) == len(TOOLS_MANIFEST)
+
+
+def test_trellis2_rocm_and_hq_catalog_contracts(tmp_path: Path) -> None:
+    """Verify TRELLIS.2-4B HQ manifests, JSON sidecar size checks, and template substitutions."""
+    from vishwakarma.model_catalog import (
+        _min_expected_file_bytes,
+        get_all_recipes,
+        is_recipe_weights_installed,
+    )
+    from vishwakarma.models import QualityPreset
+    from vishwakarma.providers.comfy_orchestrator import (
+        ComfyWorkflowOrchestrator,
+        render_workflow_template,
+    )
+
+    assert _min_expected_file_bytes("pipeline.json") == 64
+    assert _min_expected_file_bytes("model.safetensors") == 1024 * 1024
+
+    paths = BackendPaths.from_root(backend_root=tmp_path / "backend")
+    recipes = get_all_recipes(paths)
+    assert "trellis2-hq" in recipes
+    assert "trellis2-hq-textured" in recipes
+    assert not recipes["trellis2-hq"].is_custom_dropin
+    assert not recipes["trellis2-hq-textured"].is_custom_dropin
+
+    hq_tex_files = {f.hf_path for f in recipes["trellis2-hq-textured"].required_files}
+    assert "pipeline.json" in hq_tex_files
+    assert "ckpts/ss_dec_conv3d_16l8_fp16.safetensors" in hq_tex_files
+    assert "ckpts/slat_flow_img2shape_dit_1_3B_512_bf16.safetensors" in hq_tex_files
+    assert "ckpts/slat_flow_img2shape_dit_1_3B_1024_bf16.safetensors" in hq_tex_files
+    assert "ckpts/tex_dec_next_dc_f16c32_fp16.safetensors" in hq_tex_files
+    assert "ckpts/slat_flow_imgshape2tex_dit_1_3B_1024_bf16.safetensors" in hq_tex_files
+
+    # Simulate small (~200B) JSON sidecars + (>1MB) safetensors on disk
+    for fspec in recipes["trellis2-hq"].required_files:
+        dest = paths.comfyui_dir / "models" / fspec.comfy_subfolder / fspec.filename
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if fspec.filename.endswith(".json"):
+            dest.write_text('{"name": "Trellis2ImageTo3DPipeline", "args": {}}' * 3, encoding="utf-8")
+        else:
+            dest.write_bytes(b"\x00" * (1024 * 1024 + 16))
+    assert is_recipe_weights_installed(paths, recipes["trellis2-hq"]) is True
+
+    # Verify hq_target_faces & texture_size substitution across game vs full-res modes
+    img = tmp_path / "hero.png"
+    Image.new("RGBA", (16, 16), (255, 255, 255, 255)).save(img)
+    spec_fast = GenerationSpec(
+        image_path=img,
+        asset_name="hero",
+        output_dir=tmp_path / "out",
+        preset=QualityPreset.GAME_FAST,
+    )
+    vars_game = ComfyWorkflowOrchestrator._build_template_variables(
+        recipe=recipes["trellis2-hq-textured"],
+        checkpoint_name="microsoft/TRELLIS.2-4B",
+        paint_folder="hunyuan3d-paint-v2-0",
+        comfy_image_name="vk_hero.png",
+        spec=spec_fast,
+        profile=spec_fast.resolved_profile(target_faces_hint=6500),
+        run_tag="hero_1",
+        target_faces_hint=6500,
+    )
+    tpl_hq_tex = json.loads(recipes["trellis2-hq-textured"].geometry_template_path.read_text(encoding="utf-8"))
+    rendered_game = render_workflow_template(tpl_hq_tex, vars_game)
+    assert rendered_game["209"]["inputs"]["value"] == 6500
+    assert rendered_game["260"]["inputs"]["value"] == 2048
+
+    vars_sculpt = ComfyWorkflowOrchestrator._build_template_variables(
+        recipe=recipes["trellis2-hq"],
+        checkpoint_name="microsoft/TRELLIS.2-4B",
+        paint_folder="hunyuan3d-paint-v2-0",
+        comfy_image_name="vk_hero.png",
+        spec=spec_fast,
+        profile=spec_fast.resolved_profile(target_faces_hint=None),
+        run_tag="hero_2",
+        target_faces_hint=None,
+    )
+    tpl_hq = json.loads(recipes["trellis2-hq"].geometry_template_path.read_text(encoding="utf-8"))
+    rendered_sculpt = render_workflow_template(tpl_hq, vars_sculpt)
+    assert rendered_sculpt["209"]["inputs"]["value"] == 1_000_000
+
+    tpl_t2 = json.loads(recipes["trellis2"].geometry_template_path.read_text(encoding="utf-8"))
+    rendered_t2_fast = render_workflow_template(tpl_t2, vars_game)
+    assert rendered_t2_fast["18"]["inputs"]["resolution"] == 1024
+    assert rendered_t2_fast["19"]["inputs"]["texture_size"] == 1024
+

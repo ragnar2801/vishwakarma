@@ -173,20 +173,32 @@ _TRELLIS2_ADDON_NODES = (
     "Trellis2SimplifyMesh",
     "Trellis2ExportMesh",
 )
-_TRELLIS2_4B_FILES = (
+def _t2_ckpt_pair(repo: str, ckpt_stem: str, local_sub: str | None = None) -> tuple[ModelFileSpec, ModelFileSpec]:
+    sub = local_sub or f"{repo}/ckpts"
+    return (
+        ModelFileSpec(sub, f"{ckpt_stem}.json", repo, f"ckpts/{ckpt_stem}.json"),
+        ModelFileSpec(sub, f"{ckpt_stem}.safetensors", repo, f"ckpts/{ckpt_stem}.safetensors"),
+    )
+
+
+_TRELLIS2_4B_BASE_FILES: tuple[ModelFileSpec, ...] = (
     ModelFileSpec("microsoft/TRELLIS.2-4B", "pipeline.json", "microsoft/TRELLIS.2-4B", "pipeline.json"),
     ModelFileSpec(
-        "microsoft/TRELLIS.2-4B/ckpts",
-        "ss_flow_img_dit_1_3B_64_bf16.safetensors",
         "microsoft/TRELLIS.2-4B",
-        "ckpts/ss_flow_img_dit_1_3B_64_bf16.safetensors",
-    ),
-    ModelFileSpec(
-        "microsoft/TRELLIS.2-4B/ckpts",
-        "shape_dec_next_dc_f16c32_fp16.safetensors",
+        "texturing_pipeline.json",
         "microsoft/TRELLIS.2-4B",
-        "ckpts/shape_dec_next_dc_f16c32_fp16.safetensors",
+        "texturing_pipeline.json",
     ),
+    *_t2_ckpt_pair("microsoft/TRELLIS-image-large", "ss_dec_conv3d_16l8_fp16"),
+    *_t2_ckpt_pair("microsoft/TRELLIS.2-4B", "ss_flow_img_dit_1_3B_64_bf16"),
+    *_t2_ckpt_pair("microsoft/TRELLIS.2-4B", "shape_dec_next_dc_f16c32_fp16"),
+    *_t2_ckpt_pair("microsoft/TRELLIS.2-4B", "slat_flow_img2shape_dit_1_3B_512_bf16"),
+    *_t2_ckpt_pair("microsoft/TRELLIS.2-4B", "slat_flow_img2shape_dit_1_3B_1024_bf16"),
+)
+_TRELLIS2_4B_TEX_FILES: tuple[ModelFileSpec, ...] = (
+    *_t2_ckpt_pair("microsoft/TRELLIS.2-4B", "tex_dec_next_dc_f16c32_fp16"),
+    *_t2_ckpt_pair("microsoft/TRELLIS.2-4B", "slat_flow_imgshape2tex_dit_1_3B_512_bf16"),
+    *_t2_ckpt_pair("microsoft/TRELLIS.2-4B", "slat_flow_imgshape2tex_dit_1_3B_1024_bf16"),
 )
 
 
@@ -302,15 +314,7 @@ def build_builtin_recipes(paths: BackendPaths) -> dict[str, WorkflowRecipe]:
             geometry_template_path=wf_dir / "trellis2_hq.api.json",
             paint_template_path=None,
             primary_checkpoint="microsoft/TRELLIS.2-4B",
-            required_files=(
-                *_TRELLIS2_4B_FILES,
-                ModelFileSpec(
-                    "microsoft/TRELLIS.2-4B/ckpts",
-                    "slat_flow_img2shape_dit_1_3B_1024_bf16.safetensors",
-                    "microsoft/TRELLIS.2-4B",
-                    "ckpts/slat_flow_img2shape_dit_1_3B_1024_bf16.safetensors",
-                ),
-            ),
+            required_files=_TRELLIS2_4B_BASE_FILES,
             required_nodes=_TRELLIS2_ADDON_NODES,
             custom_node_repo=_TRELLIS2_ADDON_REPO,
             custom_node_folder=_TRELLIS2_ADDON_FOLDER,
@@ -324,7 +328,7 @@ def build_builtin_recipes(paths: BackendPaths) -> dict[str, WorkflowRecipe]:
             min_vram_gb=16,
             description=(
                 "Microsoft TRELLIS.2-4B high quality (visualbruno/ComfyUI-Trellis2, MeshOnly_HighQuality): "
-                "1024 shape cascaded to 1536, ~1M faces, untextured. Same settings as the Green Dragon run."
+                "1024 shape cascaded to 1536, untextured (pass --target-faces 0 for ~1M faces)."
             ),
         ),
         "trellis2-hq-textured": WorkflowRecipe(
@@ -333,15 +337,7 @@ def build_builtin_recipes(paths: BackendPaths) -> dict[str, WorkflowRecipe]:
             geometry_template_path=wf_dir / "trellis2_hq_textured.api.json",
             paint_template_path=None,
             primary_checkpoint="microsoft/TRELLIS.2-4B",
-            required_files=(
-                *_TRELLIS2_4B_FILES,
-                ModelFileSpec(
-                    "microsoft/TRELLIS.2-4B/ckpts",
-                    "slat_flow_imgshape2tex_dit_1_3B_1024_bf16.safetensors",
-                    "microsoft/TRELLIS.2-4B",
-                    "ckpts/slat_flow_imgshape2tex_dit_1_3B_1024_bf16.safetensors",
-                ),
-            ),
+            required_files=(*_TRELLIS2_4B_BASE_FILES, *_TRELLIS2_4B_TEX_FILES),
             required_nodes=_TRELLIS2_ADDON_NODES + ("Trellis2MeshTexturing",),
             custom_node_repo=_TRELLIS2_ADDON_REPO,
             custom_node_folder=_TRELLIS2_ADDON_FOLDER,
@@ -351,11 +347,11 @@ def build_builtin_recipes(paths: BackendPaths) -> dict[str, WorkflowRecipe]:
             single_stage_textured=True,
             needs_paint_pipeline=False,
             input_canvas_size=1024,
-            approx_size_gb=16.4,
+            approx_size_gb=22.0,
             min_vram_gb=16,
             description=(
                 "Microsoft TRELLIS.2-4B high quality with texture (visualbruno/ComfyUI-Trellis2, MeshWithTexturing): "
-                "512 shape cascaded to 1024, ~500k faces, 2048 PBR texture GLB."
+                "512 shape cascaded to 1024 + PBR texture (simplifies on GPU via Cumesh to --target-faces, or 500k with --target-faces 0)."
             ),
         ),
         "hunyuan3d-2.1": WorkflowRecipe(
@@ -605,13 +601,21 @@ def save_model_preferences(
     return prefs
 
 
+def _min_expected_file_bytes(filename: str) -> int:
+    """Return sanity size threshold (small JSON/config files vs multi-MB model weights)."""
+    lower = filename.lower()
+    if lower.endswith((".json", ".yaml", ".yml", ".txt", ".cfg")):
+        return 64
+    return 1024 * 1024
+
+
 def is_recipe_weights_installed(paths: BackendPaths, recipe: WorkflowRecipe) -> bool:
     """Check if all weight files required by `recipe` exist on disk (when ComfyUI dir is local)."""
     if not paths.comfyui_dir.is_dir():
         return False
     for spec in recipe.required_files:
         target = paths.comfyui_dir / "models" / spec.comfy_subfolder / spec.filename
-        if not target.is_file() or target.stat().st_size < 1024:
+        if not target.is_file() or target.stat().st_size < _min_expected_file_bytes(spec.filename):
             return False
     return True
 
@@ -634,6 +638,8 @@ _MODEL_ALIASES: dict[str, str] = {
     "trellis": "trellis2",
     "trellis.2": "trellis2",
     "trellis-int8": "trellis2-int8",
+    "trellis-hq": "trellis2-hq",
+    "trellis-hq-textured": "trellis2-hq-textured",
     "hunyuan": "hunyuan3d-2.0",
     "hunyuan3d": "hunyuan3d-2.0",
     "hunyuan2.1": "hunyuan3d-2.1",
@@ -919,14 +925,29 @@ def _ensure_custom_node_pack_installed(paths: BackendPaths, recipe: WorkflowReci
     req_file = target_dir / "requirements.txt"
     comfy_py = paths.comfy_python_exe
     if installed_now and req_file.is_file() and comfy_py.is_file():
+        skip_compiled_tokens = (
+            "custom_rasterizer",
+            "nvdiffrast",
+            "flex_gemm",
+            "cumesh",
+            "o_voxel",
+            "uv_raster",
+            "spconv",
+            "torchsparse",
+            "flash_attn",
+            "flash-attn",
+            "xformers",
+        )
         lines = [
             ln.strip()
             for ln in req_file.read_text(encoding="utf-8").splitlines()
-            if ln.strip() and not ln.strip().startswith("#") and "custom_rasterizer" not in ln
+            if ln.strip()
+            and not ln.strip().startswith("#")
+            and not any(tok in ln.lower() for tok in skip_compiled_tokens)
         ]
         if lines:
             print(
-                f"[vishwakarma] Installing Python dependencies for {recipe.custom_node_folder} ...",
+                f"[vishwakarma] Installing pure-Python dependencies for {recipe.custom_node_folder} ...",
                 file=sys.stderr,
                 flush=True,
             )
@@ -1030,7 +1051,8 @@ def provision_recipe_or_model(
     downloaded_files: list[dict[str, Any]] = []
     for fspec in recipe.required_files:
         dest = paths.comfyui_dir / "models" / fspec.comfy_subfolder / fspec.filename
-        if not dest.is_file() or dest.stat().st_size < 1024 * 1024 or force:
+        min_bytes = _min_expected_file_bytes(fspec.filename)
+        if not dest.is_file() or dest.stat().st_size < min_bytes or force:
             print(
                 f"[vishwakarma] Downloading {fspec.filename} -> {dest}",
                 file=sys.stderr,
