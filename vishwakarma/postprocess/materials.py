@@ -1,4 +1,4 @@
-"""GLB PBR material normalization for Three.js and Unity compatibility."""
+"""GLB PBR material normalization for Unity and standard glTF compatibility."""
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ def normalize_glb_materials(
             if not pbr.baseColorFactor:
                 pbr.baseColorFactor = [1.0, 1.0, 1.0, 1.0]
             # Critical fix: trimesh defaults metallicFactor to 1.0 when exporting textured
-            # meshes, causing black diffuse shading in Three.js without an HDRI envMap.
+            # meshes, causing dark non-metal diffuse shading without a reflection probe/envMap.
             pbr.metallicFactor = float(spec.metallic_factor)
             pbr.roughnessFactor = float(spec.roughness_factor)
 

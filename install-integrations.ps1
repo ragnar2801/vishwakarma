@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Installs Vishwakarma skills (vishwakarma + threejs-3d-gamedev) and MCP server into a target game project or globally for Claude Code & Antigravity.
+    Installs the Vishwakarma skill and MCP server into a target game project or globally for Claude Code & Antigravity.
 .PARAMETER TargetProject
     Optional path to a game workspace (syncs .agent/skills/*, .claude/skills/*, and .mcp.json).
 .PARAMETER Global
@@ -20,10 +20,12 @@ $pythonExe = Join-Path $repoRoot "backend\.venv\Scripts\python.exe"
 
 function Sync-AllSkillsTo([string]$DestSkillsRoot) {
     New-Item -ItemType Directory -Force -Path $DestSkillsRoot | Out-Null
-    $legacyDir = Join-Path $DestSkillsRoot "model-designer"
-    if (Test-Path -LiteralPath $legacyDir) {
-        Remove-Item -LiteralPath $legacyDir -Recurse -Force
-        Write-Output "Removed legacy skill 'model-designer' -> $legacyDir"
+    foreach ($legacyName in @("model-designer", "threejs-3d-gamedev")) {
+        $legacyDir = Join-Path $DestSkillsRoot $legacyName
+        if (Test-Path -LiteralPath $legacyDir) {
+            Remove-Item -LiteralPath $legacyDir -Recurse -Force
+            Write-Output "Removed legacy skill '$legacyName' -> $legacyDir"
+        }
     }
     foreach ($skillDir in Get-ChildItem -LiteralPath $skillsRoot -Directory) {
         $targetDir = Join-Path $DestSkillsRoot $skillDir.Name
@@ -126,5 +128,5 @@ if ($Global) {
 if (-not $TargetProject -and -not $Global) {
     Write-Output "Usage:"
     Write-Output "  .\install-integrations.ps1 -Global"
-    Write-Output "  .\install-integrations.ps1 -TargetProject C:\path\to\my-threejs-game"
+    Write-Output "  .\install-integrations.ps1 -TargetProject C:\path\to\my-unity-game"
 }

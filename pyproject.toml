@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "vishwakarma"
 version = "0.1.0"
-description = "Universal local Image-to-3D game asset pipeline for Three.js and Unity (Claude Code & Antigravity compatible)"
+description = "Universal local & remote Image-to-3D game asset pipeline for Unity (Claude Code & Antigravity compatible)"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []

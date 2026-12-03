@@ -1,6 +1,6 @@
 # Vishwakarma
 
-Universal **local & remote Image-to-3D & Animation game asset pipeline** supporting **AMD Radeon, NVIDIA RTX, Apple Silicon, and CPU** with **selectable 3D checkpoints** + Headless Blender, built for agentic workflows across **Claude Code** and **Antigravity** targeting **Three.js** and **Unity**.
+Universal **local & remote Image-to-3D & Animation game asset pipeline** supporting **AMD Radeon, NVIDIA RTX, Apple Silicon, and CPU** with **selectable 3D checkpoints** + Headless Blender, built for agentic workflows across **Claude Code** and **Antigravity** targeting **Unity**.
 
 > **Setting up on a new PC?** Hand the repo to an agent and point it at **[SETUP.md](SETUP.md)** (`.\setup-pc.ps1`).
 
@@ -12,47 +12,48 @@ Universal **local & remote Image-to-3D & Animation game asset pipeline** support
 vishwakarma/
 ├── backend/                          # Self-contained local GPU engine (gitignored binaries/weights)
 │   ├── .python/                      # Portable CPython 3.12.13
-│   ├── .venv/                        # Standalone PyTorch 2.8+cu128, sm_75 CUDA rasterizer, trimesh, pymeshlab, pygltflib
+│   ├── .venv/                        # Standalone PyTorch, trimesh, pymeshlab, pygltflib
 │   ├── .cache/                       # Offline CPU rembg (u2net) + model caches
 │   ├── models/mia/                   # Make-It-Animatable neural auto-rigging weights + Mixamo rest template
 │   ├── assets/animations/quaternius/ # 46-clip CC0 Quaternius Universal Animation Library (.gltf/.bin)
-│   └── ComfyUI/                      # Headless ComfyUI + Hunyuan3D 2.0 (FP16) + Hunyuan3D Paint 2.0
+│   └── ComfyUI/                      # Headless ComfyUI + TRELLIS.2 / Hunyuan3D / SF3D
 │
 ├── vishwakarma/                      # Modular Python package (strict SRP & layered architecture)
 │   ├── config.py                     # Immutable path, Blender discovery, & server configuration
-│   ├── models.py                     # Pure domain contracts, presets, & sidecar schemas (v1.1)
+│   ├── models.py                     # Pure domain contracts, presets, & sidecar schemas (v1.2)
 │   ├── exceptions.py                 # Typed domain/infrastructure exceptions
 │   ├── providers/                    # Pluggable 3D generation Strategy/Registry
 │   │   ├── base.py                   # MeshGeneratorProvider protocol & ProviderRegistry
-│   │   └── comfy_hunyuan/            # HTTP client, headless process lifecycle, & API workflow builders
-│   ├── postprocess/                  # Composable GLB game-readiness pipeline
+│   │   └── comfy_hunyuan/            # HTTP client, headless process lifecycle, & ROCm fixes
+│   ├── postprocess/                  # Composable FBX + GLB game-readiness pipeline
 │   │   ├── geometry.py               # UV-preserving decimation, Euler rotation, meter scaling, pivot snapping
 │   │   ├── materials.py              # PBR material fixer + GLB skeleton/socket/clip inspector
+│   │   ├── fbx_exporter.py           # Headless Blender GLB -> Unity FBX converter
 │   │   ├── collider.py               # Physics hitbox recommender (box / capsule / sphere + center/size)
-│   │   ├── metadata.py               # Deterministic <name>.meta.json v1.1 builder
+│   │   ├── metadata.py               # Deterministic <name>.meta.json v1.2 builder
 │   │   └── pipeline.py               # AssetPostProcessor coordinator
 │   ├── animation/                    # Dual-track local rigging & animation engine
 │   │   ├── mia/                      # Pure-PyTorch Make-It-Animatable neural auto-rigger (<1 GB VRAM)
-│   │   ├── blender_scripts/          # Headless Blender 5.2 scripts (blueprint, humanoid retarget, JSON DSL compiler)
+│   │   ├── blender_scripts/          # Headless Blender scripts (Unity FBX export, blueprint, humanoid rig, JSON DSL)
 │   │   ├── humanoid_library.py       # 46 CC0 Quaternius clips, 9 genre presets, & Mixamo socket registry
 │   │   ├── sheets.py                 # Calibrated .blueprint.png & multi-clip .anim.png contact sheet composers
 │   │   └── engine.py                 # AnimationEngine coordinator
 │   ├── preview/
-│   │   └── renderer.py               # Fast CUDA sm_75 4-view contact-sheet renderer (with CPU fallback)
+│   │   └── renderer.py               # Fast 4-view contact-sheet renderer (with CPU fallback)
 │   ├── services/
 │   │   ├── asset_service.py          # Application use-case facade
 │   │   └── job_store.py              # Persistent async background job runner
 │   └── interfaces/
 │       ├── cli.py                    # Universal JSON-emitting CLI adapter
-│       └── mcp_server.py             # Stdio JSON-RPC 2.0 MCP server (8 tools, stdout-isolated)
+│       ├── mcp_server.py             # Stdio JSON-RPC 2.0 MCP server
+│       └── http_mcp_server.py        # Remote Streamable HTTP MCP server
 │
 ├── skills/                           # Portable Agent Skills synced to .claude/skills & .agent/skills
-│   ├── vishwakarma/SKILL.md          # End-to-end 2D concept -> 3D GLB -> Rigging & Animation workflow
-│   └── threejs-3d-gamedev/           # Three.js game workflow + SkeletonUtils/AnimationMixer reference patterns
+│   └── vishwakarma/SKILL.md          # End-to-end 2D concept -> 3D FBX/GLB -> Rigging & Animation workflow
 ├── vishwakarma.cmd                   # Zero-setup CLI wrapper
 ├── mcp-server.cmd                    # Zero-setup MCP stdio wrapper
 ├── .mcp.json.example                 # Ready-to-use MCP server definition
-└── install-integrations.ps1          # One-command installer for any Three.js / Unity project or global config
+└── install-integrations.ps1          # One-command installer for any Unity project or global config
 ```
 
 ---
@@ -73,7 +74,7 @@ vishwakarma/
 ```
 Outputs inside `output\` (pass `--format both|fbx|glb`, default `both`):
 * `<name>.fbx` — Unity-native binary FBX (`FBX_SCALE_UNITS`, `-Z` forward / `Y` up, embedded `<name>_BaseColor.png` texture, zero leaf bones).
-* `<name>.glb` — Low-poly, meter-scaled, PBR-fixed glTF 2.0 binary (`~300–600 KB`) for Three.js & fast `<3s` re-runs.
+* `<name>.glb` — Low-poly, meter-scaled, PBR-fixed glTF 2.0 binary (`~300–600 KB`) kept alongside `.fbx` for fast `<3s` postprocess / rigging re-runs.
 * `<name>.preview.png` — 2x2 labeled contact sheet (`FRONT (+Z)`, `RIGHT (+X)`, `BACK (-Z)`, `3/4 PERSPECTIVE`).
 * `<name>.meta.json` — Exact bounding box, triangle count, pivot, forward axis, PBR summary, Unity `ModelImporter` settings, and collider dimensions.
 
@@ -149,12 +150,12 @@ Emits animated `explorer_hero.fbx` + `explorer_hero.glb`, frame-progression QA s
 ### Option A: Per-Project Setup (Recommended)
 Run from `vishwakarma`:
 ```powershell
-.\install-integrations.ps1 -TargetProject C:\path\to\your-threejs-game
+.\install-integrations.ps1 -TargetProject C:\path\to\your-unity-game
 ```
-Installs both `vishwakarma` and `threejs-3d-gamedev` into `.agent/skills/` and `.claude/skills/`, plus `.mcp.json`.
+Installs `vishwakarma` into `.agent/skills/` and `.claude/skills/`, plus `.mcp.json` (and removes any legacy skill directories).
 
 ### Option B: Global Setup (All Workspaces)
-Run once to register global skills and the global MCP server for both Claude Code and Antigravity:
+Run once to register the global `vishwakarma` skill and global MCP server for both Claude Code and Antigravity:
 ```powershell
 .\install-integrations.ps1 -Global
 ```

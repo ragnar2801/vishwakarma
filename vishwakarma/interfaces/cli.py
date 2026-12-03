@@ -76,7 +76,7 @@ def _add_postprocess_flags(parser: argparse.ArgumentParser) -> None:
         "--metallic",
         type=float,
         default=0.0,
-        help="PBR metallicFactor override [0.0..1.0] (default: 0.0 for proper Three.js diffuse lighting).",
+        help="PBR metallicFactor override [0.0..1.0] (default: 0.0 for clean dielectric diffuse lighting).",
     )
     parser.add_argument(
         "--roughness",
@@ -118,7 +118,7 @@ def _build_post_spec_from_args(args: argparse.Namespace) -> PostProcessSpec:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="vishwakarma",
-        description="Local Image-to-3D game asset pipeline for Unity (.fbx) & Three.js (.glb).",
+        description="Local Image-to-3D game asset pipeline for Unity (.fbx + .glb).",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
