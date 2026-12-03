@@ -110,7 +110,8 @@ try {
 
     # Wait for /health to come up
     $healthy = $false
-    for ($i = 0; $i -lt 30; $i++) {
+    # Up to 60 s: the first start after boot imports the TRELLIS.2 add-on stack (open3d, meshlib, triton)
+    for ($i = 0; $i -lt 120; $i++) {
         if ($serverProc.HasExited) {
             $errText = if (Test-Path $serverStdErr) { Get-Content $serverStdErr -Raw } else { "" }
             throw "Remote MCP server exited prematurely (code $($serverProc.ExitCode)).`n$errText"
