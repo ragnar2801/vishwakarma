@@ -25,6 +25,7 @@ from pathlib import Path
 import re
 import secrets
 import sys
+import time
 from typing import Any
 from urllib.parse import quote, urlparse
 import urllib.request
@@ -668,6 +669,25 @@ class RemoteVishwakarmaMcpServer:
         }
 
 
+_ACTIVITY_ARG_KEYS = ("name", "asset_name", "model", "preset", "target_faces", "upload_id", "asset_id", "job_id")
+
+
+def _activity(event: str) -> None:
+    """One timestamped line per remote event on stderr (backend/logs/remote-mcp-stderr.log)."""
+    print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {event}", file=sys.stderr, flush=True)
+
+
+def _client_label(request: web.Request) -> str:
+    return request.headers.get("CF-Connecting-IP") or request.remote or "?"
+
+
+def _describe_tool_call(msg: dict[str, Any]) -> str:
+    params = msg.get("params") or {}
+    args = params.get("arguments") or {}
+    shown = ", ".join(f"{k}={args[k]}" for k in _ACTIVITY_ARG_KEYS if k in args)
+    return f"{params.get('name', '?')}({shown})"
+
+
 def create_http_app(
     *,
     api_token: str,
@@ -709,6 +729,7 @@ def create_http_app(
 
         allow_query = request.path.startswith("/artifacts/")
         if not _is_authorized(request, allow_query_token=allow_query):
+            _activity(f"REJECTED  {request.method} {request.path} from {_client_label(request)} (missing or wrong token)")
             return web.json_response(
                 {"error": "Unauthorized. Supply 'Authorization: Bearer <token>'."},
                 status=401,
@@ -724,7 +745,25 @@ def create_http_app(
             }
         )
 
+    async def _dispatch(msg: dict[str, Any], public_base_url: str, client: str) -> dict[str, Any] | None:
+        method = msg.get("method")
+        if method == "initialize":
+            info = (msg.get("params") or {}).get("clientInfo") or {}
+            _activity(f"CONNECT   {info.get('name', 'client')} {info.get('version', '')} from {client}".rstrip())
+        elif method == "tools/call":
+            _activity(f"TOOL      {_describe_tool_call(msg)} started")
+        started = time.monotonic()
+        resp = await asyncio.to_thread(remote_mcp.handle_request, msg, public_base_url=public_base_url)
+        if method == "tools/call":
+            failed = resp is None or "error" in resp or bool((resp.get("result") or {}).get("isError"))
+            _activity(
+                f"TOOL      {_describe_tool_call(msg)} {'FAILED' if failed else 'done'} "
+                f"in {time.monotonic() - started:.1f}s"
+            )
+        return resp
+
     async def handle_mcp_post(request: web.Request) -> web.Response:
+        client = _client_label(request)
         try:
             body = await request.json()
         except Exception:
@@ -749,9 +788,7 @@ def create_http_app(
                 if msg.get("method") == "initialize" and not session_id:
                     session_id = uuid.uuid4().hex
                     sessions.add(session_id)
-                resp = await asyncio.to_thread(
-                    remote_mcp.handle_request, msg, public_base_url=public_base_url
-                )
+                resp = await _dispatch(msg, public_base_url, client)
                 if resp is not None:
                     responses.append(resp)
             if session_id:
@@ -776,9 +813,7 @@ def create_http_app(
         if session_id:
             response_headers["Mcp-Session-Id"] = session_id
 
-        resp = await asyncio.to_thread(
-            remote_mcp.handle_request, body, public_base_url=public_base_url
-        )
+        resp = await _dispatch(body, public_base_url, client)
         if resp is None:
             return web.Response(status=202, headers=response_headers)
         return web.json_response(resp, headers=response_headers)
@@ -826,6 +861,7 @@ def create_http_app(
                 data = await request.read()
 
             info = await asyncio.to_thread(remote_mcp.registry.save_upload, filename, data)
+            _activity(f"UPLOAD    {filename} ({len(data) // 1024} KB) from {_client_label(request)}")
             return web.json_response(info, status=201)
         except VishwakarmaError as exc:
             return web.json_response(exc.to_dict(), status=400)
@@ -842,6 +878,7 @@ def create_http_app(
         except ConfigurationError as exc:
             return web.json_response(exc.to_dict(), status=400)
 
+        _activity(f"DOWNLOAD  {asset_id}/{filename} by {_client_label(request)}")
         ctype, _ = mimetypes.guess_type(target.name)
         if target.suffix.lower() == ".glb":
             ctype = "model/gltf-binary"

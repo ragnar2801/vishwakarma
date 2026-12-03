@@ -102,6 +102,8 @@ PAINT_MODELS: dict[str, PaintModelInfo] = {
 
 _BUILTIN_TEMPLATE_FILES = {
     "trellis2.api.json",
+    "trellis2_hq.api.json",
+    "trellis2_hq_textured.api.json",
     "hunyuan3d_native.api.json",
     "hunyuan3d_geo.api.json",
     "hunyuan3d_paint.api.json",
@@ -150,6 +152,41 @@ _TRELLIS2_NATIVE_NODES = (
     "VaeDecodeTextureTrellis",
     "BakeTextureFromVoxel",
     "SaveGLB",
+)
+
+# visualbruno/ComfyUI-Trellis2 runs Microsoft's own TRELLIS.2-4B pipeline (HF folder layout under
+# models/microsoft/, flex_gemm sparse conv). It reaches 1536^3 shapes on AMD ROCm where the native
+# nodes' high-resolution decode does not. AMD needs the ROCm builds of flex_gemm / o_voxel / cumesh /
+# uv_raster / triton-windows in the venv; see SETUP.md.
+_TRELLIS2_ADDON_REPO = "https://github.com/visualbruno/ComfyUI-Trellis2.git"
+_TRELLIS2_ADDON_FOLDER = "ComfyUI-Trellis2"
+_TRELLIS2_ADDON_NODES = (
+    "Trellis2LoadModel",
+    "Trellis2LoadImageWithTransparency",
+    "Trellis2PreProcessImage",
+    "Trellis2ImageCondGenerator",
+    "Trellis2SparseGenerator",
+    "Trellis2ShapeGenerator",
+    "Trellis2ShapeCascadeGenerator",
+    "Trellis2DecodeLatents",
+    "Trellis2ReconstructMeshWithQuad",
+    "Trellis2SimplifyMesh",
+    "Trellis2ExportMesh",
+)
+_TRELLIS2_4B_FILES = (
+    ModelFileSpec("microsoft/TRELLIS.2-4B", "pipeline.json", "microsoft/TRELLIS.2-4B", "pipeline.json"),
+    ModelFileSpec(
+        "microsoft/TRELLIS.2-4B/ckpts",
+        "ss_flow_img_dit_1_3B_64_bf16.safetensors",
+        "microsoft/TRELLIS.2-4B",
+        "ckpts/ss_flow_img_dit_1_3B_64_bf16.safetensors",
+    ),
+    ModelFileSpec(
+        "microsoft/TRELLIS.2-4B/ckpts",
+        "shape_dec_next_dc_f16c32_fp16.safetensors",
+        "microsoft/TRELLIS.2-4B",
+        "ckpts/shape_dec_next_dc_f16c32_fp16.safetensors",
+    ),
 )
 
 
@@ -258,6 +295,68 @@ def build_builtin_recipes(paths: BackendPaths) -> dict[str, WorkflowRecipe]:
             approx_size_gb=6.0,
             min_vram_gb=8,
             description="Microsoft TRELLIS.2 INT8 quantized (built-in vanilla ComfyUI nodes, lower VRAM full PBR GLB).",
+        ),
+        "trellis2-hq": WorkflowRecipe(
+            id="trellis2-hq",
+            family="trellis2",
+            geometry_template_path=wf_dir / "trellis2_hq.api.json",
+            paint_template_path=None,
+            primary_checkpoint="microsoft/TRELLIS.2-4B",
+            required_files=(
+                *_TRELLIS2_4B_FILES,
+                ModelFileSpec(
+                    "microsoft/TRELLIS.2-4B/ckpts",
+                    "slat_flow_img2shape_dit_1_3B_1024_bf16.safetensors",
+                    "microsoft/TRELLIS.2-4B",
+                    "ckpts/slat_flow_img2shape_dit_1_3B_1024_bf16.safetensors",
+                ),
+            ),
+            required_nodes=_TRELLIS2_ADDON_NODES,
+            custom_node_repo=_TRELLIS2_ADDON_REPO,
+            custom_node_folder=_TRELLIS2_ADDON_FOLDER,
+            scheduler="heun",
+            guidance_scale=7.5,
+            recommended_steps=12,
+            single_stage_textured=False,
+            needs_paint_pipeline=False,
+            input_canvas_size=1024,
+            approx_size_gb=16.4,
+            min_vram_gb=16,
+            description=(
+                "Microsoft TRELLIS.2-4B high quality (visualbruno/ComfyUI-Trellis2, MeshOnly_HighQuality): "
+                "1024 shape cascaded to 1536, ~1M faces, untextured. Same settings as the Green Dragon run."
+            ),
+        ),
+        "trellis2-hq-textured": WorkflowRecipe(
+            id="trellis2-hq-textured",
+            family="trellis2",
+            geometry_template_path=wf_dir / "trellis2_hq_textured.api.json",
+            paint_template_path=None,
+            primary_checkpoint="microsoft/TRELLIS.2-4B",
+            required_files=(
+                *_TRELLIS2_4B_FILES,
+                ModelFileSpec(
+                    "microsoft/TRELLIS.2-4B/ckpts",
+                    "slat_flow_imgshape2tex_dit_1_3B_1024_bf16.safetensors",
+                    "microsoft/TRELLIS.2-4B",
+                    "ckpts/slat_flow_imgshape2tex_dit_1_3B_1024_bf16.safetensors",
+                ),
+            ),
+            required_nodes=_TRELLIS2_ADDON_NODES + ("Trellis2MeshTexturing",),
+            custom_node_repo=_TRELLIS2_ADDON_REPO,
+            custom_node_folder=_TRELLIS2_ADDON_FOLDER,
+            scheduler="heun",
+            guidance_scale=7.5,
+            recommended_steps=12,
+            single_stage_textured=True,
+            needs_paint_pipeline=False,
+            input_canvas_size=1024,
+            approx_size_gb=16.4,
+            min_vram_gb=16,
+            description=(
+                "Microsoft TRELLIS.2-4B high quality with texture (visualbruno/ComfyUI-Trellis2, MeshWithTexturing): "
+                "512 shape cascaded to 1024, ~500k faces, 2048 PBR texture GLB."
+            ),
         ),
         "hunyuan3d-2.1": WorkflowRecipe(
             id="hunyuan3d-2.1",

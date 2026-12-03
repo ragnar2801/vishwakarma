@@ -141,14 +141,17 @@ class ComfyServerLifecycle:
         )
 
     def _sync_bundled_custom_nodes(self) -> None:
-        """Ensure Vishwakarma's tracked `local_hunyuan_image` ComfyUI node is installed."""
-        src = Path(__file__).resolve().parent / "comfy_nodes" / "local_hunyuan_image"
-        dst = self._settings.paths.custom_nodes_dir / "local_hunyuan_image"
-        if not src.is_dir():
+        """Ensure Vishwakarma's tracked ComfyUI custom nodes (comfy_nodes/*) are installed."""
+        bundled = Path(__file__).resolve().parent / "comfy_nodes"
+        if not bundled.is_dir():
             return
-        dst.mkdir(parents=True, exist_ok=True)
-        for py_file in src.glob("*.py"):
-            shutil.copy2(py_file, dst / py_file.name)
+        for src in bundled.iterdir():
+            if not src.is_dir() or src.name.startswith("__"):
+                continue
+            dst = self._settings.paths.custom_nodes_dir / src.name
+            dst.mkdir(parents=True, exist_ok=True)
+            for py_file in src.glob("*.py"):
+                shutil.copy2(py_file, dst / py_file.name)
 
     def _probe_backend_hardware(self) -> dict[str, Any]:
         """Detect accelerator backend (CUDA / ROCm / DirectML / MPS / CPU) and VRAM size."""
@@ -207,6 +210,10 @@ class ComfyServerLifecycle:
             return flags
         if dev_mode == "directml" or (dev_mode == "auto" and detected == "directml"):
             flags.append("--directml")
+        if detected == "rocm":
+            # ComfyUI picks fp16 for the TRELLIS.2 VAEs on ROCm; dense meshes decode NaN vertices
+            # (fp16 and bf16 both), leaving an empty mesh -> ApplyTextureToMesh crash.
+            flags.append("--fp32-vae")
 
         # 2. VRAM tier selection
         vram_mode = server.vram_mode
