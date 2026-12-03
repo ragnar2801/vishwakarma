@@ -48,8 +48,12 @@ vishwakarma/
 │       ├── mcp_server.py             # Stdio JSON-RPC 2.0 MCP server
 │       └── http_mcp_server.py        # Remote Streamable HTTP MCP server
 │
+├── unity/
+│   └── com.vishwakarma.unity/        # Embedded Unity UPM package (AssetPostprocessor, Prefab/Collider builder, Weapon IK)
+│
 ├── skills/                           # Portable Agent Skills synced to .claude/skills & .agent/skills
-│   └── vishwakarma/SKILL.md          # End-to-end 2D concept -> 3D FBX/GLB -> Rigging & Animation workflow
+│   ├── vishwakarma/SKILL.md          # End-to-end 2D concept -> 3D FBX/GLB -> Rigging & Animation workflow
+│   └── unity-3d-gamedev/             # Unity Mecanim Humanoid + com.unity.animation.rigging Weapon IK workflow
 ├── vishwakarma.cmd                   # Zero-setup CLI wrapper
 ├── mcp-server.cmd                    # Zero-setup MCP stdio wrapper
 ├── .mcp.json.example                 # Ready-to-use MCP server definition
@@ -145,17 +149,17 @@ Emits animated `explorer_hero.fbx` + `explorer_hero.glb`, frame-progression QA s
 
 ---
 
-## Using Universally in Claude Code & Antigravity
+## Using Universally in Claude Code, Antigravity & Unity
 
-### Option A: Per-Project Setup (Recommended)
+### Option A: Per-Unity-Project Setup (Recommended)
 Run from `vishwakarma`:
 ```powershell
 .\install-integrations.ps1 -TargetProject C:\path\to\your-unity-game
 ```
-Installs `vishwakarma` into `.agent/skills/` and `.claude/skills/`, plus `.mcp.json` (and removes any legacy skill directories).
+Installs `vishwakarma` and `unity-3d-gamedev` into `.agent/skills/` and `.claude/skills/`, merges `.mcp.json`, and embeds `Packages/com.vishwakarma.unity` (`VishwakarmaAssetPostprocessor`, `VishwakarmaPrefabBuilder`, and `com.unity.animation.rigging` Weapon IK) directly into your Unity project.
 
 ### Option B: Global Setup (All Workspaces)
-Run once to register the global `vishwakarma` skill and global MCP server for both Claude Code and Antigravity:
+Run once to register global skills (`vishwakarma` + `unity-3d-gamedev`) and the global MCP server for both Claude Code and Antigravity:
 ```powershell
 .\install-integrations.ps1 -Global
 ```

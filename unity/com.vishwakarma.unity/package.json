@@ -1,0 +1,21 @@
+{
+  "name": "com.vishwakarma.unity",
+  "version": "0.2.0",
+  "displayName": "Vishwakarma Unity Integration",
+  "description": "Zero-batchmode AssetPostprocessor, Prefab/Collider builder, and procedural com.unity.animation.rigging Humanoid Weapon IK toolkit for Vishwakarma .fbx + .meta.json game assets.",
+  "unity": "2021.3",
+  "keywords": [
+    "vishwakarma",
+    "fbx",
+    "mecanim",
+    "humanoid",
+    "animation-rigging",
+    "weapon-ik"
+  ],
+  "author": {
+    "name": "Vishwakarma"
+  },
+  "dependencies": {
+    "com.unity.animation.rigging": "1.3.0"
+  }
+}
