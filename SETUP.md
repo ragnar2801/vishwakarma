@@ -50,6 +50,10 @@ A plain ComfyUI v0.41+ installation **already includes native core nodes** for `
 | `hunyuan3d-2.0-mini-turbo` | Hunyuan3D Mini `0.6B` | Auto-cloned (`Hunyuan3DWrapper`) | Multi-view UV Paint | ~2.4 GB (+5.3 GB Paint) | Fastest 5-step lightweight model |
 | `sf3d` | Stability Fast 3D | Auto-cloned (`stable-fast-3d`) | Single-pass UV | ~1.6 GB | ~1–2s feed-forward mesh (needs `HF_TOKEN`) |
 | `tripo-api` | ComfyUI Cloud API | **None (Built-in ComfyUI)** | Full PBR | 0 GB | Zero local GPU VRAM (uses ComfyUI API key) |
+| `trellis2-hq-textured` | Microsoft TRELLIS.2-4B | `visualbruno/ComfyUI-Trellis2` | Full PBR, 2048 texture | ~16.4 GB | Shape 512→1024 cascade, ~500k faces. Sharpest textures; ~14 min on an RX 9070 XT |
+| `trellis2-hq` | Microsoft TRELLIS.2-4B | `visualbruno/ComfyUI-Trellis2` | Untextured mesh | ~16.4 GB | Shape 1024→1536 cascade, ~1M faces (the "MeshOnly_HighQuality" dragon settings); ~3.5 min |
+
+**`trellis2-hq` / `trellis2-hq-textured` on AMD (ROCm, Windows):** the add-on needs ROCm builds of `flex_gemm`, `o_voxel`, `cumesh`, `uv_raster`, `nvdiffrast` and `triton-windows` in `backend\.venv` (the CUDA wheels shipped in the add-on's `wheels/` folder do not work on AMD), plus `meshlib open3d opencv-python plotly easydict plyfile pymeshlab`. Weights live in Hugging Face layout under `<ComfyUI>/models/microsoft/TRELLIS.2-4B` and `<ComfyUI>/models/facebook/dinov3-vitl16-pretrain-lvd1689m`. The workflows use `sdpa` attention and the `flex_gemm` sparse-conv backend. Pass `--target-faces 0` to keep the full-resolution mesh (otherwise post-processing decimates to the requested count).
 
 ### Custom Drop-In ComfyUI Workflows
 To add **any** new 3D model workflow from ComfyUI:
