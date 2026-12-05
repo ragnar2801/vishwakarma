@@ -74,3 +74,15 @@ Inside `WeaponRig`, `VishwakarmaPrefabBuilder.SetupHumanoidWeaponIK` creates con
 Because `WeaponHoldOffset`, the weapon mesh, `RightHandTarget`, and `LeftHandTarget` all live under `WeaponPivot`, they move together inside Unity's Burst `AnimationStream` **after** `ChestAim` + `WeaponAim` and **before** `RightHandIK` + `LeftHandIK`—eliminating 1-frame hand lag while sprinting and allowing instant runtime weapon swaps without calling `RigBuilder.Build()`.
 
 For C# player controller, camera raycast aiming, reload hand-release, and stride-matching snippets, read [references/unity-mecanim-and-weapon-ik.md](references/unity-mecanim-and-weapon-ik.md).
+
+---
+
+## 4. Runtime Model & Animation Studio (`com.vishwakarma.studio`)
+
+Use `com.vishwakarma.studio` to inspect models, Mecanim/Legacy animations, skeleton bones, and Weapon IK grips directly inside Unity Play Mode or WebGL:
+1. Add the UPM Git URL to `Packages/manifest.json`:
+   ```json
+   "com.vishwakarma.studio": "https://github.com/ragnar2801/vishwakarma.git?path=/unity/com.vishwakarma.studio#main"
+   ```
+2. Implement `Vishwakarma.Studio.IStudioAssetProvider` in your game project and register it with `StudioController.EnsureInstance(provider)` (supports `F9` toggle and `?studio=1&model=...&weapon=...&state=Run`).
+3. For headless WebGL QA, telemetry, and live JSON override testing, run `unity/com.vishwakarma.studio/Tools/studio_inspect.py` against your WebGL build.

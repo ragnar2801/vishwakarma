@@ -49,7 +49,8 @@ vishwakarma/
 │       └── http_mcp_server.py        # Remote Streamable HTTP MCP server
 │
 ├── unity/
-│   └── com.vishwakarma.unity/        # Embedded Unity UPM package (AssetPostprocessor, Prefab/Collider builder, Weapon IK)
+│   ├── com.vishwakarma.unity/        # Embedded Unity UPM package (AssetPostprocessor, Prefab/Collider builder, Weapon IK)
+│   └── com.vishwakarma.studio/       # Runtime Model & Animation Studio UPM package (3D gizmos, live overrides, WebGL QA)
 │
 ├── skills/                           # Portable Agent Skills synced to .claude/skills & .agent/skills
 │   ├── vishwakarma/SKILL.md          # End-to-end 2D concept -> 3D FBX/GLB -> Rigging & Animation workflow
@@ -157,6 +158,13 @@ Run from `vishwakarma`:
 .\install-integrations.ps1 -TargetProject C:\path\to\your-unity-game
 ```
 Installs `vishwakarma` and `unity-3d-gamedev` into `.agent/skills/` and `.claude/skills/`, merges `.mcp.json`, and embeds `Packages/com.vishwakarma.unity` (`VishwakarmaAssetPostprocessor`, `VishwakarmaPrefabBuilder`, and `com.unity.animation.rigging` Weapon IK) directly into your Unity project.
+
+### Runtime Model & Animation Studio (`com.vishwakarma.studio`)
+Add `com.vishwakarma.studio` to your Unity project's `Packages/manifest.json` via UPM Git URL so updates in `ragnar2801/vishwakarma` can be pulled directly through Unity Package Manager:
+```json
+"com.vishwakarma.studio": "https://github.com/ragnar2801/vishwakarma.git?path=/unity/com.vishwakarma.studio#main"
+```
+See [unity/com.vishwakarma.studio/README.md](unity/com.vishwakarma.studio/README.md) for `IStudioAssetProvider` integration, live override export, and headless WebGL inspection (`Tools/studio_inspect.py`).
 
 ### Option B: Global Setup (All Workspaces)
 Run once to register global skills (`vishwakarma` + `unity-3d-gamedev`) and the global MCP server for both Claude Code and Antigravity:

@@ -1,0 +1,22 @@
+{
+  "name": "com.vishwakarma.studio",
+  "version": "0.1.0",
+  "displayName": "Vishwakarma Runtime Model & Animation Studio",
+  "description": "Project-agnostic in-game 3D Model, Animation & Weapon IK inspector/editor with 3D debug gizmos, live JSON override tweaking, telemetry diagnostics, and WebGL JavaScript/Playwright automation bridge.",
+  "unity": "6000.0",
+  "keywords": [
+    "vishwakarma",
+    "model-viewer",
+    "animation-studio",
+    "weapon-ik",
+    "webgl",
+    "diagnostics"
+  ],
+  "author": {
+    "name": "Vishwakarma"
+  },
+  "dependencies": {
+    "com.unity.inputsystem": "1.11.0",
+    "com.unity.modules.uielements": "1.0.0"
+  }
+}

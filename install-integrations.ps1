@@ -1,25 +1,29 @@
 <#
 .SYNOPSIS
-    Installs Vishwakarma skills (vishwakarma + unity-3d-gamedev), Unity UPM package (com.vishwakarma.unity), and MCP server into a target Unity project or globally for Claude Code & Antigravity.
+    Installs Vishwakarma skills (vishwakarma + unity-3d-gamedev), Unity UPM packages (com.vishwakarma.unity and optionally com.vishwakarma.studio), and MCP server into a target Unity project or globally for Claude Code & Antigravity.
 .PARAMETER TargetProject
-    Optional path to a game workspace (syncs .agent/skills/*, .claude/skills/*, .mcp.json, and Packages/com.vishwakarma.unity when a Unity project is detected).
+    Optional path to a game workspace (syncs .agent/skills/*, .claude/skills/*, .mcp.json, and Packages/com.vishwakarma.unity when a Unity project is detected; use the UPM Git URL for com.vishwakarma.studio for live updates, or pass -IncludeStudio to embed a local copy).
 .PARAMETER Global
     Switch to install all skills and the MCP server globally for both Claude Code and Antigravity.
 .PARAMETER SkipUnityPackage
-    Switch to skip embedding com.vishwakarma.unity into <TargetProject>/Packages/ when TargetProject is a Unity project.
+    Switch to skip embedding com.vishwakarma.unity (and com.vishwakarma.studio) into <TargetProject>/Packages/ when TargetProject is a Unity project.
+.PARAMETER IncludeStudio
+    Switch to also embed unity/com.vishwakarma.studio into <TargetProject>/Packages/com.vishwakarma.studio (UPM Git URL in manifest.json is recommended for live updates).
 #>
 param(
     [string]$TargetProject = "",
     [switch]$Global,
     [string]$RemoteUrl = "",
     [string]$RemoteToken = "",
-    [switch]$SkipUnityPackage
+    [switch]$SkipUnityPackage,
+    [switch]$IncludeStudio
 )
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = $PSScriptRoot
 $skillsRoot = Join-Path $repoRoot "skills"
 $unityPkgSource = Join-Path $repoRoot "unity\com.vishwakarma.unity"
+$studioPkgSource = Join-Path $repoRoot "unity\com.vishwakarma.studio"
 $pythonExe = Join-Path $repoRoot "backend\.venv\Scripts\python.exe"
 
 function Sync-AllSkillsTo([string]$DestSkillsRoot) {
@@ -103,6 +107,15 @@ if ($TargetProject) {
         }
         Copy-Item -LiteralPath $unityPkgSource -Destination $destPkg -Recurse -Force
         Write-Output "Installed embedded Unity package 'com.vishwakarma.unity' -> $destPkg"
+
+        if ($IncludeStudio -and (Test-Path -LiteralPath $studioPkgSource)) {
+            $destStudioPkg = Join-Path $resolvedTarget "Packages\com.vishwakarma.studio"
+            if (Test-Path -LiteralPath $destStudioPkg) {
+                Remove-Item -LiteralPath $destStudioPkg -Recurse -Force
+            }
+            Copy-Item -LiteralPath $studioPkgSource -Destination $destStudioPkg -Recurse -Force
+            Write-Output "Installed embedded Unity package 'com.vishwakarma.studio' -> $destStudioPkg"
+        }
     }
 }
 
